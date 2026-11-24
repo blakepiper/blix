@@ -92,10 +92,9 @@ place of Mason downloads, and preserves the writable lazy.nvim lockfile.
 
 ```text
 flake.nix                         Inputs, host composition, and checks
-flake.lock                        Pinned nixpkgs, Home Manager, official Codex bundles and Mobile NixOS
+flake.lock                        Pinned nixpkgs, Home Manager and Mobile NixOS
 lib/mk-host.nix                   Platform, overlays, and Home Manager wiring
 overlays/desktop.nix              OXWM patches and the Neofetch package
-overlays/codex.nix                Install complete official Codex release bundles
 
 profiles/
 ├── laptop.nix                    Shared workstation environment and laptop defaults
@@ -1087,21 +1086,10 @@ nix flake update
 nix eval .#nixosConfigurations.zen.config.nix.package.version --raw
 ```
 
-Codex comes directly from [OpenAI's GitHub releases](https://github.com/openai/codex/releases).
-The flake pins complete official Linux musl bundles for x86_64 and aarch64 as
-non-flake tarball inputs using versioned stable release asset URLs.
-There is no third-party Codex packaging input or separate
-installer. Nix still manages the package and Home Manager installs it.
-
-To update Codex, set both release URLs in `flake.nix` to the same stable release
-tag, then run `nix flake update codex-x86_64 codex-aarch64`. Review and validate
-the lock changes before rebuilding. An installed generation remains pinned until
-rebuilt.
-
-`overlays/codex.nix` installs the complete official bundle, preserving its
-manifest and bundled helpers for background-server installation. It derives
-the version from the locked bundle's manifest. The lock records content hashes
-for the versioned assets, so later releases cannot change a pinned input.
+Codex comes from the official Nixpkgs package collection and is installed by
+Home Manager through `home/przvl/packages.nix`. Its version follows the
+Nixpkgs revision pinned in `flake.lock`; there is no Codex-specific overlay or
+release input. Update the `nixpkgs` input, validate, and rebuild to update it.
 
 To build and inspect Codex independently:
 
