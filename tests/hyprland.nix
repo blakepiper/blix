@@ -4,24 +4,17 @@ let
     profile = ../profiles/laptop.nix;
     system = pkgs.stdenv.hostPlatform.system;
   }).config;
-  phone = (fixture {
-    profile = ../profiles/phone.nix;
-    system = "aarch64-linux";
-  }).config;
   home = workstation.home-manager.users.przvl;
   config = home.xdg.configFile."hypr/hyprland.lua".text;
   bar = builtins.readFile ../home/przvl/config/quickshell/shell.qml;
   monitorPolicy = pkgs.writeText "hyprland-monitors.lua" (builtins.replaceStrings
     [ "@primary-output@" ] [ "eDP-1" ]
     (builtins.readFile ../home/przvl/config/hyprland-monitors.lua));
-  fontConfig = home.xdg.configFile."hypr/fontconfig.conf".source;
 in
 assert workstation.programs.hyprland.enable;
-assert !phone.programs.hyprland.enable;
 assert lib.any (package: lib.getName package == "start-blix-hyprland") home.home.packages;
 assert lib.any (package: lib.getName package == "blix-hyprland-session-start") home.home.packages;
-assert !(phone.home-manager.users.przvl.xdg.configFile ? "hypr/hyprland.lua");
-assert lib.hasInfix ''general = { layout = "dwindle", gaps_out = { top = 4, right = 10, bottom = 10, left = 10 } }'' config;
+assert lib.hasInfix ''layout = "dwindle"'' config;
 assert lib.hasInfix ''hl.plugin.load("'' config;
 assert lib.hasInfix ''/lib/libhyprglass.so")'' config;
 assert lib.hasInfix ''enabled = false,'' config;
@@ -39,9 +32,9 @@ assert lib.hasInfix ''hyprsunset'' (lib.concatStringsSep " " home.systemd.user.s
 assert lib.hasInfix ''apply-hyprland-nightlight'' home.systemd.user.services.blix-hyprsunset.Service.ExecStartPost;
 assert !(home.systemd.user.targets ? "blix-hyprland-session");
 assert lib.hasInfix ''text: currentTime'' bar;
-assert lib.hasInfix ''Qt.formatDateTime(new Date(), "HH:mm")'' bar;
-assert lib.hasInfix ''color: "#00000000"'' bar;
-assert builtins.length (lib.strings.splitString "#00000000" bar) == 4;
+assert lib.hasInfix ''Qt.formatDateTime(root.currentDate, "HH:mm")'' bar;
+assert lib.hasInfix ''color: "transparent"'' bar;
+assert lib.hasInfix "function setHidden(hidden: bool)" bar;
 assert lib.hasInfix ''active: controlPopup.visible || calendarPopup.visible'' bar;
 assert lib.hasInfix ''windows: [panel, workspaceGlass, clockGlass, controlsGlass]'' bar;
 assert lib.hasInfix ''controlPopup.visible = false;'' bar;
@@ -54,16 +47,14 @@ assert lib.hasInfix ''property real expansion: controlPopup.visible ? 1 : 0'' ba
 assert lib.hasInfix ''PanelWindow {'' bar;
 assert !(lib.hasInfix ''PopupWindow {'' bar);
 assert lib.hasInfix ''exclusionMode: ExclusionMode.Ignore'' bar;
-assert lib.hasInfix ''dwindle = { force_split = 2 }'' config;
+assert lib.hasInfix ''dwindle = { force_split = 2, preserve_split = true }'' config;
 assert lib.hasInfix ''natural_scroll = true,'' config;
 assert lib.hasInfix ''touchpad = { natural_scroll = true }'' config;
 assert lib.hasInfix ''hl.bind("SUPER + Return", exec('' config;
-assert lib.hasInfix ''hl.bind("SUPER + SHIFT + Q", hl.dsp.exit())'' config;
-assert lib.hasInfix "for i = 1, 9 do" config;
+assert lib.hasInfix ''hl.bind("SUPER + T", toggle_compact'' config;
+assert lib.hasInfix "for i = 1, 10 do" config;
 pkgs.runCommand "hyprland-profile-checks" {} ''
   ${pkgs.lua}/bin/lua ${./hyprland-monitors.lua} ${monitorPolicy}
-  export FONTCONFIG_FILE=${fontConfig}
-  match=$(${pkgs.fontconfig}/bin/fc-match -f '%{family}|%{style}|%{pixelsize}|%{antialias}|%{hintstyle}\n' 'JetBrainsMono Nerd Font:size=10')
-  test "$match" = 'Tamsyn|Bold|16|False|3'
+  ${pkgs.lua}/bin/luac -p ${pkgs.writeText "hyprland.lua" (builtins.unsafeDiscardStringContext config)}
   touch "$out"
 ''

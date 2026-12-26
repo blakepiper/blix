@@ -2,7 +2,7 @@
 // for ordinary downloaded/profile extensions remain enabled.
 const blixWayland = Services.env.get("XDG_SESSION_TYPE") === "wayland" ||
   !!Services.env.get("WAYLAND_DISPLAY");
-// Wayland uses the compositor frame; OXWM keeps Firefox's own layout.
+// Wayland uses the compositor frame; i3 keeps Firefox's own layout.
 defaultPref("browser.tabs.inTitlebar", blixWayland ? 0 : 2);
 try {
   const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");

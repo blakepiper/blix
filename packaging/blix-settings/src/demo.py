@@ -40,7 +40,7 @@ HDMI-2 connected 1920x1080+1920+0 (normal left inverted right x axis y axis)
         self.devices = [{"id": "12", "name": "Precision touchpad", "key": "touchpad", "touchpad": True,
                          "speed": 0.0, "natural": True, "tapping": True}]
         self.brightness_percent = 70
-        self.transparency = True
+        self.transparency = False
         self.dpi = 120
         self.keyboard = {"delay": 200, "rate": 50}
         self.blank_seconds = 0
@@ -86,7 +86,7 @@ HDMI-2 connected 1920x1080+1920+0 (normal left inverted right x axis y axis)
             "power": {"batteries": [{"name": "Battery", "capacity": "82", "status": "Discharging", "charge_limit": "80"}],
                       "blank_seconds": self.blank_seconds, "power_profiles": {
                           "available": True, "active": self.power_profile, "profiles": list(POWER_PROFILES)}},
-            "about": [("System", "NixOS · Blix desktop"), ("Device", "Preview device"), ("Session", "OXWM / X11"),
+            "about": [("System", "NixOS · Blix desktop"), ("Device", "Preview device"), ("Session", "i3 / X11"),
                       ("Memory", "16 GiB"), ("Blix Settings", "0.1.0")],
             "network": self.wifi, "bluetooth": self.bluetooth}[kind])
 

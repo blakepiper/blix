@@ -1,4 +1,4 @@
-# Workstation sleep policy; the phone deliberately does not select this module.
+# Workstation sleep policy.
 { lib, ... }:
 {
   # Let firmware and the kernel choose s2idle or deep sleep for each device.

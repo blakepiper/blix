@@ -2,40 +2,12 @@
 
 This repository is the declarative NixOS configuration for Blix machines and
 the Home Manager configuration for the `przvl` user. It is structured for
-multiple hosts; `zen`, `t490`, `desktop` and the OnePlus 6T `phone` are defined.
+multiple hosts; `zen`, `t490` and `desktop` are defined.
 The Ryzen/NVIDIA desktop is installed with detected storage configuration.
 On 2026-10-28, physical suspend/resume passed after a Desktop-only
 `SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false` override on `systemd-suspend.service`
 resolved the NVIDIA/Xorg pre-S3 stall. Journals confirm S3 entry and resume;
 the user confirmed successful wake. Keep this workaround in the Desktop host.
-The small phone bootstrap was installed and physically booted on 2026-10-14.
-The full native build, ARM checks, temporary native-image boot and installed
-native boot passed on 2026-10-15. Both boot slots and the full default/runtime
-generation were verified. OXWM/Ghostty, accelerated FD630 rendering and landscape
-rotation were observed. An initial live switch wedged Wi-Fi and rolled back;
-use the phone's staged boot/reboot workflow in README.md. The corrected
-automatic-X hook passed generated-login checks on x86 and ARM. A physical
-restart then verified the new runtime/default generation, getty autologin and
-automatic OXWM startup on tty1, with landscape, 192 DPI, forest wallpaper and
-22 pt Ghostty text. The user confirmed the desktop and readable terminal.
-A preceding warm reboot entered Qualcomm 05c6:900e crash mode; physical reset
-restored normal boot, but no saved panic established the cause.
-The phone-local O6T HiFi speaker profile now exposes the speaker sink and starts
-the TFA9894 amplifier during playback; audible confirmation is pending. USB
-receive errors and microphone/headset/call routing remain unresolved. Physical
-suspend testing left the screen unresponsive: journals show completed resumes
-followed by DPU encoder errors and continued power-key handling. Bluetooth UART
-wake is disabled, and Wi-Fi firmware crashes and post-boot activation failures
-were observed despite the saved power-save-off preference. The paired keyboard
-now has a phone-local Blueman reconnect selection; the phone-only package patch
-preserves silent reconnects. Physical reconnect verification is pending.
-NetworkManager INFO logging is declared for the next validated deployment;
-live logging can be enabled with local sudo. See README.md and the local
-debugging log; these reliability issues remain unresolved. The phone's pinned
-6.4.0 display driver
-exposes no hardware gamma ramp, so Gammastep night light has no visible effect despite saving
-successfully in Blix Settings. Choose validation according to the
-scope and risk rules in the Validation section.
 
 ## Global rules
 
@@ -53,42 +25,37 @@ scope and risk rules in the Validation section.
 - `flake.nix` declares inputs, host outputs and per-platform checks.
   `lib/mk-host.nix` supplies the package platform, overlays and Home Manager
   NixOS module; each host explicitly imports its profile and hardware modules.
-- `overlays/desktop.nix` owns OXWM and Neofetch packaging. Codex comes from
+- `overlays/desktop.nix` owns Neofetch packaging. Codex comes from
   pinned Nixpkgs and is selected in `home/przvl/packages.nix`.
 - `flake.lock` pins all flake inputs.
-- `tests/` checks laptop, desktop and ARM phone defaults, environment replacement,
+- `tests/` checks laptop and desktop defaults, environment replacement,
   overrides and display hotplug behavior. Its synthetic fixtures must never be
-  activated or flashed.
-- `profiles/laptop.nix`, `profiles/desktop.nix` and `profiles/phone.nix` compose
+  activated.
+- `profiles/laptop.nix` and `profiles/desktop.nix` compose
   the shared foundation, select system and user environments, and supply inherited
   defaults. Every host imports one profile. Profiles describe capabilities
   independently of CPU architecture.
   The laptop and desktop profiles default to `linuxPackages_latest` from pinned
-  Nixpkgs; the phone retains its device-specific kernel selection.
+  Nixpkgs.
 - `modules/boot/uefi.nix` supplies optional PC boot defaults. Shared common
-  modules and the phone profile do not select a bootloader or device kernel.
+  modules do not select a bootloader or device kernel.
 - `modules/common/default.nix` aggregates the shared system foundation: boot,
   locale, Nix, networking, users, command-line packages, capabilities and Home
   Manager integration. It does not select a desktop or user applications.
-- `modules/desktop/hyprland.nix` enables an optional Hyprland session on laptop
-  and desktop profiles. `home/przvl/environments/hyprland.nix` supplies
-  OXWM-inspired keybindings and the tools they invoke. Start it manually from a
-  TTY with `start-blix-hyprland`; OXWM continues to use `startx`. The phone keeps X11.
-  Its launcher selects Tamsyn Bold through a session-only Fontconfig file;
-  OXWM retains the Nerd Font defaults.
+- `modules/desktop/picker.nix` selects SDDM and minimal Plasma. Keep exactly three login entries, i3 on X11, Hyprland and Plasma on Wayland.
+- `modules/desktop/hyprland.nix` and `home/przvl/environments/hyprland.nix` supply the Blarchy-based session.
   Hyprland's user module also loads the pinned `packaging/hyprglass` plugin,
   built against the selected compositor; glass is restricted to its Ghostty
   launcher, Blix Settings, Wofi and Quickshell's
   workspace, clock and controls panes (including their expanding menus). The session's CSS/QML supplies background alpha
   without fading text. Blix Settings uses the clear topbar preset and a focused
-  Hyprland-only CSS/layout treatment; its launcher selects scalable Terminus
-  fonts. Keep its X11 presentation independent. Update the compatible plugin
+  Hyprland-only CSS treatment. Keep its X11 presentation independent. Update the compatible plugin
   revision with Hyprland.
   `home/przvl/config/hyprland-monitors.lua` owns native laptop hotplug mirroring:
   prefer an external source at its preferred mode; restore the internal panel
   on disconnect. Desktop without a primary connector keeps compositor defaults.
   Hyprland owns no login automation or user target.
-- `modules/desktop/` supplies the optional X11/OXWM session, desktop services,
+- `modules/desktop/` supplies the optional X11/i3 session, desktop services,
   fonts and system utilities. Profiles select it explicitly.
 - `modules/common/machine.nix` declares typed machine capabilities and passes
   user capabilities to Home Manager. Behavior must not branch on the machine type.
@@ -99,7 +66,7 @@ scope and risk rules in the Validation section.
   udev hwdb for both X11 and Wayland; do not add a second Xorg swap. Modifier
   swaps must never be applied to every keyboard.
 - `modules/hardware/suspend.nix` enables workstation suspend and is selected by
-  laptop/desktop profiles; the phone keeps its separate policy.
+  laptop/desktop profiles.
   `home/przvl/programs/power.nix` owns the shared workstation suspend launcher
   and desktop entry, with `blix-suspend` checking the session lock inhibitor.
 - `modules/hardware/power-profiles/intel.nix` supplies reusable Intel HWP/TLP
@@ -113,88 +80,45 @@ scope and risk rules in the Validation section.
 - `hosts/<hostname>/hardware-configuration.nix` contains detected hardware;
   change it only when the machine's hardware or generated configuration
   intentionally changes.
-- `hosts/phone/hardware.nix` imports the pinned Mobile NixOS `oneplus-fajita`
-  hardware/boot layer. `bootstrap.nix` and `bootstrap.pub` isolate temporary
-  USB networking and key-only SSH over USB/Wi-Fi; `bootstrap-system.nix` replaces
-  the desktop for the small installation image. No generated phone hardware file exists yet.
-- `hosts/phone/usb-keepawake.py` is a temporary, serial-specific fastboot USB
-  power helper for installation hosts affected by runtime autosuspend. It uses
-  existing USB permissions and makes no persistent policy or partition changes.
-- `hosts/phone/input.nix` owns the observed Bluetooth keyboard's left Alt/Super
-  mapping, its `keyboard.xkb` grave-to-Escape layout, and the Synaptics
-  touchscreen matrix. `hosts/phone/display.nix` selects
-  the verified landscape panel; other hosts do not import these settings.
-- `hosts/phone/audio.nix` and `ucm2/` supply the O6T speaker route missing from
-  the pinned upstream UCM data and exclude Loopback from WirePlumber on this host.
-- `hosts/phone/bluetooth.nix` patches Blueman only on the phone so its automatic
-  reconnects honor the disabled ConnectionNotifier preference; reconnect device
-  selections and pairing state stay local to the phone.
-- `home/przvl/phone/terminal-editor.nix` owns the phone's 12 pt Ghostty font
-  and derives its compact Neovim/IDE variant from the shared configuration.
-  Keep those small-screen layouts and UI overrides out of the shared files.
-- `home/przvl/phone/topbar.nix` adds the phone-only, touchable Blix settings
-  launcher between the CPU and date through the X11 bar-block extension.
 - `home/przvl/base.nix` owns shared user identity, state version and capability
   options. `default.nix` selects the workstation environment for laptops and
-  desktops; `phone.nix` independently selects the phone's applications and
-  environment without importing the workstation composition. The phone currently
-  selects the regular OXWM desktop and standard applications through its own
-  imports.
-- The full phone host enables `przvl` getty autologin; its user composition adds
-  a tty1-only automatic `startx` guard through `programs.bash.profileExtra`.
-  Home Manager's generated `.bash_profile` sources that `.profile`; a
-  `home.file.".bash_profile".text` override alone loses to its explicit source.
-  Workstations and the small phone bootstrap retain their existing login behavior.
-- `home/przvl/environments/oxwm.nix` composes reusable X11 user services, helpers,
-  packages and desktop settings. It does not select the browser or terminal.
-- `home/przvl/appearance.nix` owns the shared Tokyo Night GTK/Qt theme and Nerd
+  desktops.
+- `home/przvl/environments/i3.nix` composes reusable X11 user services, helpers,
+  Minarch bindings and the session launcher. Keep its services scoped to `blix-session.target`.
+- `home/przvl/appearance.nix` owns the shared Tokyo Night GTK theme and Nerd
   fonts; application modules own their native palettes.
 - `home/przvl/config/quickshell/system-info.py` owns portable read-only Linux
   telemetry for the Hyprland system-info tab. It samples only while open; vendor
-  probes are optional and missing readings stay explicit. The phone keeps X11.
-- `home/przvl/config/` owns the Blix-derived OXWM, Picom, Neovim,
+  probes are optional and missing readings stay explicit.
+- `home/przvl/config/` owns the Blix-derived i3, Picom, Neovim,
   Neofetch, and helper-script configuration.
 - `home/przvl/hardware/` declares typed user capabilities and display options;
   `display.nix` owns the display helper package and hotplug service. The X11
   display environment remains in `home/przvl/x11.nix`. `bluetooth.nix` binds the
-  Blueman pairing agent to the startx Blix session without a tray dependency
+  Blueman pairing agent to the i3 session without a tray dependency
   and disables unused tray plugins while preserving pairing and reconnects.
 - `home/przvl/services/notifications.nix` supplies Dunst for all X11 sessions;
   Bluetooth status bubbles are icon-free and expire after two seconds, while
-  pairing requests remain actionable. The phone keeps connection popups disabled.
-- `hosts/desktop/brightness.nix` supplies the external-monitor DDC/CI topbar
-  slider in OXWM through a shared session worker; Desktop enables I2C
-  access rather than claiming an internal backlight.
-- `modules/desktop/steam.nix` supplies the optional Steam environment and OXWM
-  Steam-game focus workaround selected by Zen and Desktop. Their home modules
-  import `home/przvl/programs/steam.nix` for the Super+G launcher.
+  pairing requests remain actionable.
+- `hosts/desktop/brightness.nix` supplies the DDC/CI worker in i3. Desktop enables I2C access.
+- `modules/desktop/steam.nix` supplies Steam on Zen and Desktop. Their home modules import `home/przvl/programs/steam.nix`.
   The Steam home module also supplies a Games-only desktop-entry override.
   Shared Picom rules keep Steam games opaque and allow eligible fullscreen games
   to bypass composition.
-- `hosts/desktop/gpu.nix` enables Neofetch GPU reporting and supplies the
-  NVIDIA utilization topbar block in OXWM only on Desktop.
+- `hosts/desktop/gpu.nix` enables Neofetch GPU reporting.
 - `hosts/<hostname>/home.nix` composes machine-dependent user settings and
   imports `display.nix` for connector, layout, rotation and DPI facts when using X11.
 
 ## Scope and ownership
 
-- Select workstation applications in `home/przvl/default.nix` and phone
-  applications and behavior in `home/przvl/phone.nix` or focused modules it
-  imports. Share reusable program configuration without importing the workstation
-  composition into the phone. Keep `base.nix` free of session and application policy.
-- Changes to a reusable module affect every composition that imports it. Put
-  behavior intended only for the phone in its user composition or a module only
-  that composition imports.
+- Select workstation applications in `home/przvl/default.nix`. Keep `base.nix` free of session and application policy.
 - Put system-wide behavior that every Blix machine should have in the focused
   file under `modules/common/`; register new common modules in
   `modules/common/default.nix`.
-- Keep optional desktop system behavior in `modules/desktop/` and reusable OXWM
-  user-session composition in `home/przvl/environments/oxwm.nix`. Select these
+- Keep optional desktop system behavior in `modules/desktop/` and reusable i3
+  user-session composition in `home/przvl/environments/i3.nix`. Select these
   explicitly from profiles and user roots; do not branch on hostnames or machine
   type to choose an environment.
-- When replacing the phone session, change both the system environment selection
-  in `profiles/phone.nix` and the user modules in `home/przvl/phone.nix`. Replace
-  X11-specific application, appearance and `blix.display` settings together.
 - Put only machine-dependent settings in `hosts/<hostname>/default.nix`:
   hostname, `system.stateVersion`, hardware quirks, device-specific power
   workarounds, and host-specific networking tweaks.
@@ -208,24 +132,11 @@ scope and risk rules in the Validation section.
   resolution; preserve per-output selection instead of globally capping mirrors.
   Keep Bluetooth defaults capability-based and device pairing state on the host.
 - Never duplicate common configuration into individual hosts. A future host
-  should inherit a laptop, desktop or phone profile and contain only its facts and
+  should inherit a laptop or desktop profile and contain only its facts and
   exceptions.
 - Keep machine-class defaults in `profiles/`; override typed
   `blix.machine` capabilities in the host's system module for hardware exceptions.
   Use the inherited capabilities in shared user configuration, not hostname checks.
-- Keep phone boot, SoC, firmware and storage details in the hardware layer.
-  Keep the prepared phone host's physical verification status explicit. Verify
-  device facts and the boot/update workflow before deployment; evaluation does
-  not prove bootability. Discover unobserved display connectors at runtime.
-  Phone kernel/initrd updates need separately reviewed Android boot images;
-  `nixos-rebuild switch` updates userspace without writing phone partitions.
-- Never unlock, erase, format, flash, sideload a partition-writing payload, or
-  manipulate phone partitions outside the user's authorized installation or
-  recovery scope. Honor explicit authorization already given for the whole
-  workflow instead of requesting it again for each command. Inspect each exact
-  operation and verify device identity and artifacts before writing. Never run
-  generated flashing scripts as part of evaluation, builds, tests or an ordinary
-  rebuild.
 - Never move generated hardware facts out of a host's
   `hardware-configuration.nix`.
 - Keep package names inside the existing `with pkgs;` package lists. Do not add
@@ -286,14 +197,9 @@ nix flake check
 nix flake check --all-systems --no-build
 ```
 
-The x86 profile check also evaluates the full ARM phone fixture. When an ARM
-builder is available, realize that synthetic system with
-`nix build .#checks.aarch64-linux.phone-system --no-link`; this checks userspace
-composition, not OnePlus boot compatibility. Never activate that fixture.
-
 Tests describe the current profile selections. When intentionally changing a
 profile's environment, update its fixture settings and expectations, including
-the phone checks in `tests/machine-profiles.nix` and `tests/session-settings.nix`.
+checks in `tests/machine-profiles.nix` and `tests/session-settings.nix`.
 Preserve the shared-foundation and environment-replacement coverage in
 `tests/environment-composition.nix`.
 
@@ -303,7 +209,7 @@ new hosts automatically. To evaluate a single host while iterating:
 ```bash
   nix eval .#nixosConfigurations.zen.config.system.build.toplevel.drvPath --raw
   nix eval .#nixosConfigurations.t490.config.system.build.toplevel.drvPath --raw
-  nix eval .#nixosConfigurations.phone.config.system.build.toplevel.drvPath --raw
+  nix eval .#nixosConfigurations.desktop.config.system.build.toplevel.drvPath --raw
 ```
 
 For changes outside the lightweight exception that affect boot, login, the
@@ -318,11 +224,6 @@ full system closure:
 Run narrower checks when they add confidence, such as inspecting an evaluated
 option or using an application's configuration validator. Report any check that
 could not be run and why; do not describe an unrun check as passing.
-
-The real phone requires an ARM builder for its full closure. The separate
-`packages.x86_64-linux.phone-bootstrap-images` cross-compiles the small bootstrap
-on an x86 builder. See README.md for build and approval gates; neither image
-building nor the `phone-hardware` integration check proves physical bootability.
 
 ## Activation and recovery
 

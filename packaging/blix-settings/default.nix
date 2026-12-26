@@ -38,7 +38,7 @@ stdenvNoCC.mkDerivation {
     runHook preInstall
     mkdir -p "$out/bin" "$out/share/blix-settings" "$out/share/applications"
     cp *.py *.css "$out/share/blix-settings/"
-    cp ${../../home/przvl/config/oxwm/config.lua} "$out/share/blix-settings/shortcuts.lua"
+    cp ${../../home/przvl/config/i3/config} "$out/share/blix-settings/shortcuts.i3"
     cp ${../../home/przvl/config/picom/picom.conf} "$out/share/blix-settings/picom.conf"
     cat > "$out/share/blix-settings/tools.json" <<'EOF'
     ${builtins.toJSON tools}

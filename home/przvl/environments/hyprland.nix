@@ -1,4 +1,4 @@
-# Hyprland adds Blix opacity to OXWM-style splits, scrolling and bindings.
+# Blarchy Wayland session integrated with Blix hardware and settings.
 { config, lib, pkgs, osConfig, blixSettings, ... }:
 let
   # Use the compositor's exact headers and toolchain, including host overrides.
@@ -7,38 +7,15 @@ let
       hyprland = osConfig.programs.hyprland.package;
     })) mkHyprlandPlugin;
   };
-  barHeight = 36;
-  windowTopGap = 4;
-  popupTop = barHeight + windowTopGap;
   primaryOutput = config.blix.display.primaryOutput or null;
   wallpaper = config.blix.display.wallpaper or null;
-  retroTerminalSize = config.blix.hyprland.retroTerminalSize;
-  terminalFonts = pkgs.writeText "hyprland-terminal-fonts.conf" ''
-    <?xml version="1.0"?>
-    <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-    <fontconfig>
-      <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
-      <dir>${pkgs.terminus_font_ttf}/share/fonts/truetype</dir>
-    </fontconfig>
-  '';
   terminal = pkgs.writeShellApplication {
     name = "hyprland-ghostty";
     text = ''
-      # Tamsyn has only small bitmap strikes; use a scalable terminal font.
-      # Keep this instance separate from terminals started with session fonts.
-      export FONTCONFIG_FILE=${if retroTerminalSize == null then "/etc/fonts/fonts.conf" else terminalFonts}
       exec ${lib.getExe config.programs.ghostty.package} \
         --gtk-single-instance=false --quit-after-last-window-closed=true \
         --class=com.blix.ghostty-glass \
-        --config-file=${../config/ghostty/glass.conf} \
-        ${lib.optionalString (retroTerminalSize != null) ''--font-family="Terminus (TTF)" --font-style=Bold --font-size=${toString retroTerminalSize}''} "$@"
-    '';
-  };
-  settingsLauncher = pkgs.writeShellApplication {
-    name = "blix-hyprland-settings";
-    text = ''
-      export FONTCONFIG_FILE=${terminalFonts}
-      exec ${blixSettings}/bin/blix-settings "$@"
+        --config-file=${../config/ghostty/glass.conf} "$@"
     '';
   };
   launcher = "${pkgs.wofi}/bin/wofi --show drun --allow-images --prompt 'Search applications'";
@@ -69,22 +46,26 @@ let
         ${lib.escapeShellArg (if builtins.elem "nvidia" osConfig.services.xserver.videoDrivers then "${osConfig.hardware.nvidia.package.bin}/bin/nvidia-smi" else "")}
     '';
   };
-  distroLogo = "${pkgs.nixos-icons}/share/icons/hicolor/24x24/apps/nix-snowflake.png";
-  barQml = pkgs.writeText "blix-hyprland-bar.qml" (builtins.replaceStrings
-    [ "@bar-height@" "@popup-top@" "@status-command@" "@system-info-command@" "@power-mode-command@" "@brightness-command@" "@distro-logo@" "@has-battery@" "@has-backlight@" "@has-power-profiles@" ]
-    [ (toString barHeight) (toString popupTop) "${barStatus}/bin/hyprland-bar-status" "${systemInfo}/bin/hyprland-system-info" "${blixSettings}/bin/blix-settings-apply" "${pkgs.brightnessctl}/bin/brightnessctl" distroLogo (lib.boolToString config.blix.hardware.hasBattery) (lib.boolToString config.blix.hardware.hasBacklight) (lib.boolToString config.blix.hardware.hasPowerProfiles) ]
+  barQml = pkgs.writeText "shell.qml" (builtins.replaceStrings
+    [ "@status-command@" "@system-info@" "@power-mode-command@" "@brightness-command@" "@control-menu@" "@udevadm@" "@has-battery@" "@has-backlight@" "@has-power-profiles@" ]
+    [ (lib.getExe barStatus) (lib.getExe systemInfo) "${blixSettings}/bin/blix-settings-apply" "${pkgs.brightnessctl}/bin/brightnessctl" (lib.getExe controlMenu) "${pkgs.systemd}/bin/udevadm" (lib.boolToString config.blix.hardware.hasBattery) (lib.boolToString config.blix.hardware.hasBacklight) (lib.boolToString config.blix.hardware.hasPowerProfiles) ]
     (builtins.readFile ../config/quickshell/shell.qml));
+  barFiles = pkgs.runCommand "blix-quickshell" {} ''
+    mkdir -p "$out"
+    cp ${barQml} "$out/shell.qml"
+    cp ${../config/quickshell/StatusButton.qml} "$out/StatusButton.qml"
+  '';
   bar = pkgs.writeShellApplication {
     name = "blix-hyprland-bar";
     text = ''
-      export FONTCONFIG_FILE=${terminalFonts}
-      exec ${pkgs.quickshell}/bin/quickshell --path ${barQml}
+      exec ${pkgs.quickshell}/bin/quickshell --path ${barFiles}/shell.qml
     '';
   };
   hypridleConfig = pkgs.writeText "blix-hypridle.conf" ''
     general {
       lock_cmd = ${pkgs.procps}/bin/pidof hyprlock || ${pkgs.hyprlock}/bin/hyprlock --grace 0 --immediate-render --no-fade-in
       before_sleep_cmd = ${pkgs.systemd}/bin/loginctl lock-session
+      after_sleep_cmd = ${osConfig.programs.hyprland.package}/bin/hyprctl dispatch dpms on
       inhibit_sleep = 3
     }
   '';
@@ -92,83 +73,52 @@ let
     name = "blix-hyprland-session-start";
     runtimeInputs = [ pkgs.dbus pkgs.systemd ];
     text = ''
-      dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE BLIX_HYPRLAND_SESSION
+      dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE BLIX_HYPRLAND_SESSION XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID
       systemctl --user start --no-block blix-hyprsunset.service blix-hypridle.service
       ${lib.optionalString (wallpaper != null) "systemctl --user start --no-block blix-hyprland-wallpaper.service"}
     '';
   };
   controlMenu = pkgs.writeShellApplication {
     name = "hyprland-control-menu";
-    runtimeInputs = [ pkgs.wofi pkgs.systemd pkgs.coreutils osConfig.programs.hyprland.package ];
+    runtimeInputs = [ pkgs.wofi pkgs.systemd pkgs.libnotify osConfig.programs.hyprland.package ];
+    text = builtins.replaceStrings [ "@suspend@" ] [ config.blix.power.suspendCommand ]
+      (builtins.readFile ../config/blix-bin/hyprland-control);
+  };
+  clipboard = pkgs.writeShellApplication {
+    name = "hyprland-clipboard";
+    runtimeInputs = with pkgs; [ cliphist wofi coreutils wl-clipboard ];
+    text = builtins.readFile ../config/blix-bin/hyprland-clipboard;
+  };
+  nightlight = pkgs.writeShellApplication {
+    name = "hyprland-nightlight";
     text = ''
-      confirm() {
-        local answer
-        answer=$(printf 'No\nYes\n' | wofi --dmenu --no-custom-entry --prompt "$1") || return 1
-        [[ $answer == Yes ]]
-      }
-
-      choice=$(printf 'Lock\nSuspend\nReboot\nLog Out\nMonitors Off\nPower Off\n' |
-        wofi --dmenu --hide-search --no-custom-entry --prompt Control) || exit 0
-      case $choice in
-        Lock) loginctl lock-session ;;
-        Suspend) systemctl suspend ;;
-        Reboot) if confirm 'Reboot?'; then systemctl reboot; fi ;;
-        'Log Out') if confirm 'Log out? Unsaved work may be lost.'; then hyprctl dispatch exit; fi ;;
-        'Monitors Off') sleep 0.2; hyprctl dispatch dpms off ;;
-        'Power Off') if confirm 'Power off?'; then systemctl poweroff; fi ;;
+      case $(${blixSettings}/bin/blix-settings-apply nightlight-level) in
+        0) next=50 ;;
+        50) next=100 ;;
+        *) next=0 ;;
       esac
+      exec ${blixSettings}/bin/blix-settings-apply nightlight-level --intensity "$next"
     '';
   };
-  fonts = pkgs.writeText "hyprland-tamsyn-fonts.conf" ''
-    <?xml version="1.0"?>
-    <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-    <fontconfig>
-      <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
-      <dir>${pkgs.tamsyn}/share/fonts/misc</dir>
-      <match target="pattern">
-        <edit name="family" mode="assign_replace" binding="strong"><string>Tamsyn</string></edit>
-        <edit name="weight" mode="assign"><const>bold</const></edit>
-      </match>
-      <match target="pattern">
-        <test name="size" compare="less"><double>15</double></test>
-        <edit name="size" mode="assign"><double>15</double></edit>
-      </match>
-      <match target="font">
-        <test name="family" qual="any"><string>Tamsyn</string></test>
-        <edit name="antialias" mode="assign"><bool>false</bool></edit>
-        <edit name="hinting" mode="assign"><bool>true</bool></edit>
-        <edit name="hintstyle" mode="assign"><const>hintfull</const></edit>
-        <edit name="embeddedbitmap" mode="assign"><bool>true</bool></edit>
-      </match>
-    </fontconfig>
-  '';
   start = pkgs.writeShellApplication {
     name = "start-blix-hyprland";
     runtimeInputs = [ pkgs.dbus pkgs.systemd ];
     text = ''
-      previous_fontconfig="''${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}"
-      previous_hyprland_session="''${BLIX_HYPRLAND_SESSION:-}"
-      export FONTCONFIG_FILE=${fonts}
-      export BLIX_HYPRLAND_SESSION=1
-      dbus-update-activation-environment --systemd FONTCONFIG_FILE BLIX_HYPRLAND_SESSION
-      restore_fonts() {
-        export FONTCONFIG_FILE="$previous_fontconfig"
-        if [[ -n $previous_hyprland_session ]]; then
-          export BLIX_HYPRLAND_SESSION="$previous_hyprland_session"
-          dbus-update-activation-environment --systemd FONTCONFIG_FILE BLIX_HYPRLAND_SESSION
-        else
-          unset BLIX_HYPRLAND_SESSION
-          dbus-update-activation-environment --systemd FONTCONFIG_FILE BLIX_HYPRLAND_SESSION=
-          systemctl --user unset-environment BLIX_HYPRLAND_SESSION
-        fi
+      export BLIX_HYPRLAND_SESSION=1 XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
+      export XCURSOR_THEME=capitaine-cursors XCURSOR_SIZE=24
+      restore_environment() {
+        dbus-update-activation-environment --systemd BLIX_HYPRLAND_SESSION=
+        systemctl --user unset-environment BLIX_HYPRLAND_SESSION
         dbus-update-activation-environment --systemd HYPRLAND_INSTANCE_SIGNATURE=
         systemctl --user unset-environment HYPRLAND_INSTANCE_SIGNATURE
       }
+      # Invoked indirectly by the EXIT trap.
+      # shellcheck disable=SC2329
       restore_session() {
         systemctl --user stop blix-hypridle.service >/dev/null 2>&1 || true
         ${lib.optionalString (wallpaper != null) "systemctl --user stop blix-hyprland-wallpaper.service >/dev/null 2>&1 || true"}
         systemctl --user stop blix-hyprsunset.service >/dev/null 2>&1 || true
-        restore_fonts
+        restore_environment
       }
       trap restore_session EXIT
       ${osConfig.programs.hyprland.package}/bin/start-hyprland "$@"
@@ -176,12 +126,6 @@ let
   };
 in
 {
-  options.blix.hyprland.retroTerminalSize = lib.mkOption {
-    type = lib.types.nullOr lib.types.ints.positive;
-    default = null;
-    description = "Terminus TTF Bold size for the Hyprland terminal, or null for Ghostty defaults.";
-  };
-
   config.systemd.user.services = {
     blix-hypridle = {
       Unit.Description = "Lock Hyprland before system suspend";
@@ -218,8 +162,10 @@ in
     gtk_dark=true
   '';
 
-  config.home.packages = with pkgs; [ settingsLauncher wofi hyprlock screenshot controlMenu bar sessionStart start ];
-  config.xdg.configFile."hypr/fontconfig.conf".source = fonts;
+  config.home.packages = with pkgs; [ capitaine-cursors wofi hyprlock screenshot controlMenu bar sessionStart start ];
+  config.xdg.configFile."hypr/hyprlock.conf".text = builtins.replaceStrings
+    [ "@wallpaper@" "@date@" ] [ (if wallpaper == null then "" else wallpaper) "${pkgs.coreutils}/bin/date" ]
+    (builtins.readFile ../config/hyprlock.conf);
   config.xdg.configFile."hypr/hyprland.lua".text = ''
     -- Load before configuring the plugin. Whitelist the glass-enabled app and layer surfaces.
     hl.plugin.load("${hyprglass}/lib/libhyprglass.so")
@@ -246,7 +192,7 @@ in
           adaptive_dim = 0.25,
         },
       })
-      -- Clearer material for the small topbar panes; keep popup glass richer.
+      -- Shared material for the bar, launchers and Settings.
       hg.preset("blix-bar-glass", {
         inherits = "blix-glass",
         blur_strength = 0.25,
@@ -262,18 +208,9 @@ in
           adaptive_dim = 0.08,
         },
       })
-      for _, namespace in ipairs({ "blix-workspace-glass", "blix-clock-glass", "blix-controls-glass" }) do
+      for _, namespace in ipairs({ "blix-workspace-glass", "blix-clock-glass", "blix-controls-glass", "wofi" }) do
         hg.layer(namespace, {
           preset = "blix-bar-glass",
-          mask_mode = "contour",
-          mask_threshold = 0.05,
-          mask_feather = 0.03,
-        })
-      end
-      -- Alpha masks follow rounded cards and exclude transparent layer margins.
-      for _, namespace in ipairs({ "wofi" }) do
-        hg.layer(namespace, {
-          preset = "blix-glass",
           mask_mode = "contour",
           mask_threshold = 0.05,
           mask_feather = 0.03,
@@ -292,30 +229,61 @@ in
       tag = "+hyprglass_preset_blix-bar-glass",
     })
     hl.window_rule({
-      name = "blix-ghostty-glass",
+      name = "ghostty-glass",
       match = { class = "^com[.]blix[.]ghostty-glass$" },
       tag = "+hyprglass_enabled",
       -- Ghostty supplies background alpha; preserve opaque, readable glyphs.
       opacity = "1.0 override 1.0 override 1.0 override",
     })
 
-    -- New windows split toward the right or bottom, as in OXWM's dwindle layout.
+    hl.window_rule({
+      name = "ghostty-clear-material",
+      match = { class = "^com[.]blix[.]ghostty-glass$" },
+      tag = "+hyprglass_preset_blix-bar-glass",
+    })
+
+    local exec = hl.dsp.exec_cmd
+
+    hl.env("XCURSOR_THEME", "capitaine-cursors")
+    hl.env("XCURSOR_SIZE", "24")
+    local normalGaps = {
+      gaps_in = 5,
+      gaps_out = { top = 4, right = 10, bottom = 10, left = 10 },
+    }
+
     hl.config({
-      general = { layout = "dwindle", gaps_out = { top = ${toString windowTopGap}, right = 10, bottom = 10, left = 10 } },
+      -- Composite the pointer into each frame so docks cannot retain a stale cursor plane.
+      cursor = { no_hardware_cursors = 1, enable_hyprcursor = false },
+      general = {
+        layout = "dwindle",
+        gaps_in = normalGaps.gaps_in,
+        gaps_out = normalGaps.gaps_out,
+      },
       decoration = {
         active_opacity = 0.85,
         inactive_opacity = 0.80,
         rounding = 10,
       },
-      dwindle = { force_split = 2 },
+      dwindle = { force_split = 2, preserve_split = true },
       input = {
         natural_scroll = true,
         ${lib.optionalString osConfig.blix.machine.hasTouchpad "touchpad = { natural_scroll = true },"}
+        repeat_delay = 250,
+        repeat_rate = 45,
       },
     })
 
+    -- A short spring on entry, with a smaller travel distance for workspace changes.
+    hl.curve("windowSpring", { type = "spring", mass = 1, stiffness = 430, damping = 31 })
+    hl.curve("glide", { type = "bezier", points = { { 0.18, 0.85 }, { 0.25, 1 } } })
+    hl.animation({ leaf = "windowsIn", enabled = true, speed = 3, spring = "windowSpring", style = "popin 82%" })
+    hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.5, bezier = "glide", style = "popin 94%" })
+    hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.6, bezier = "glide" })
+    hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.4, bezier = "glide" })
+    hl.animation({ leaf = "workspaces", enabled = true, speed = 2.8, bezier = "glide", style = "slidefade 28%" })
+
     hl.layer_rule({
-      name = "blix-launcher-glass",
+      name = "wofi-glass",
       match = { namespace = "^wofi$" },
       blur = true,
       ignore_alpha = 0.0,
@@ -333,15 +301,14 @@ in
       [ "@primary-output@" ] [ primaryOutput ]
       (builtins.readFile ../config/hyprland-monitors.lua))}
 
-    hl.on("hyprland.start", function()
-      hl.exec_cmd("${sessionStart}/bin/blix-hyprland-session-start")
-      hl.exec_cmd("${bar}/bin/blix-hyprland-bar")
-    end)
-
-    -- Preserve the X11 compositor exceptions for videos and Steam games.
     hl.window_rule({
-      name = "opaque-firefox-video",
+      name = "opaque-blix-video",
       match = { class = "^firefox$", title = "^\\[blix-video\\] " },
+      opacity = "1.0 override 1.0 override 1.0 override",
+    })
+    hl.window_rule({
+      name = "opaque-youtube",
+      match = { class = "^chrome-www[.]youtube[.]com__-.*$" },
       opacity = "1.0 override 1.0 override 1.0 override",
     })
     hl.window_rule({
@@ -350,40 +317,158 @@ in
       opacity = "1.0 override 1.0 override 1.0 override",
     })
 
-    -- Familiar OXWM shortcuts.
-    local exec = hl.dsp.exec_cmd
-    hl.bind("SUPER + Return", exec("${terminal}/bin/hyprland-ghostty"))
-    hl.bind("SUPER + Space", exec("${launcher}"))
-    hl.bind("SUPER + SHIFT + Space", exec("${controlMenu}/bin/hyprland-control-menu"))
-    hl.bind("SUPER + D", exec("${launcher}"))
-    hl.bind("SUPER + F", exec("${pkgs.thunar}/bin/thunar"))
-    hl.bind("SUPER + S", exec("${settingsLauncher}/bin/blix-hyprland-settings"))
-    hl.bind("SUPER + B", exec("${lib.getExe config.programs.firefox.package}"))
-    hl.bind("SUPER + SHIFT + B", exec("${lib.getExe config.programs.firefox.package} --private-window"))
+    local launcher = "${launcher}"
+    local compact = false
+    local function sync_bar()
+      hl.exec_cmd("${pkgs.quickshell}/bin/quickshell --path ${barFiles}/shell.qml ipc call bar setHidden " .. tostring(compact))
+    end
+
+    -- A config reload restores normal gaps while Quickshell may still be running.
+    sync_bar()
+    function toggle_compact()
+      compact = not compact
+      hl.config({ general = compact and { gaps_in = 0, gaps_out = 0 } or normalGaps })
+      sync_bar()
+    end
+    hl.bind("SUPER + T", toggle_compact, { description = "Toggle bar and window gaps" })
+
+    hl.bind("SUPER + Return", exec("${lib.getExe terminal}"), { description = "Open Ghostty" })
+    hl.bind("SUPER + Space", exec(launcher))
+    hl.bind("SUPER + D", exec(launcher))
+    hl.bind("SUPER + SHIFT + Space", exec("${lib.getExe controlMenu}"))
+    hl.bind("SUPER + S", exec("${blixSettings}/bin/blix-settings"),
+      { description = "Open Blix Settings" })
+    hl.bind("SUPER + F", exec("${pkgs.nautilus}/bin/nautilus --new-window"), { description = "Open Nautilus" })
+    hl.bind("SUPER + B", exec("${lib.getExe config.programs.firefox.finalPackage}"), { description = "Open Firefox" })
+    hl.bind("SUPER + SHIFT + B", exec("${lib.getExe config.programs.firefox.finalPackage} --private-window"))
+    hl.bind("SUPER + Y", exec("${pkgs.chromium}/bin/chromium --app=https://www.youtube.com/"), { description = "Open YouTube" })
+    hl.bind("SUPER + X", exec("${pkgs.chromium}/bin/chromium --app=https://x.com/"), { description = "Open X" })
+    hl.bind("SUPER + C", exec("${pkgs.chromium}/bin/chromium --app=https://chatgpt.com/"), { description = "Open ChatGPT" })
     hl.bind("SUPER + Q", hl.dsp.window.close())
-    hl.bind("SUPER + SHIFT + Q", hl.dsp.exit())
+    -- Give an overlapping workspace move priority over the physical Q key.
+    local pending_tty
+    hl.bind("SUPER + SHIFT + code:24", function()
+      if not hl.is_key_down(24) then return end
+      for code = 10, 19 do
+        if hl.is_key_down(code) then return end
+      end
+      local request = {}
+      pending_tty = request
+      hl.timer(function()
+        if pending_tty ~= request then return end
+        pending_tty = nil
+        hl.exec_cmd("${lib.getExe controlMenu} tty")
+      end, { timeout = 180, type = "oneshot" })
+    end, { description = "Switch to TTY6" })
     hl.bind("SUPER + P", hl.dsp.window.float())
     hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen())
     hl.bind("SUPER + Tab", hl.dsp.focus({ workspace = "e-1" }))
-    for _, pair in ipairs({ { "Left", "left" }, { "Right", "right" },
-                            { "Up", "up" }, { "Down", "down" } }) do
-      hl.bind("SUPER + " .. pair[1], hl.dsp.focus({ direction = pair[2] }))
-      hl.bind("SUPER + SHIFT + " .. pair[1], hl.dsp.window.swap({ direction = pair[2] }))
+    hl.bind("SUPER + V", exec("${lib.getExe clipboard}"))
+    hl.bind("SUPER + N", exec("${lib.getExe nightlight}"))
+    hl.bind("SUPER + L", exec("${lib.getExe controlMenu} lock"))
+    hl.bind("switch:on:Lid Switch", exec("${pkgs.systemd}/bin/loginctl lock-session"))
+    hl.bind("SUPER + SHIFT + S", exec("${lib.getExe screenshot}"))
+    hl.bind("Print", exec("${lib.getExe screenshot} --full"))
+
+    local function tile_focused(axis, first)
+      local window = hl.get_active_window()
+      if not window or window.floating or window.fullscreen ~= 0 then return end
+
+      local others = {}
+      for _, other in ipairs(hl.get_windows()) do
+        if other ~= window and other.mapped and not other.hidden and not other.floating
+            and other.workspace.id == window.workspace.id then
+          table.insert(others, other)
+        end
+      end
+      if #others == 0 then return end
+
+      -- A root tile spans either the full width or the full height.
+      local left, right, above, below = false, false, false, false
+      local at, size = window.at, window.size
+      for _, other in ipairs(others) do
+        left = left or other.at.x < at.x
+        right = right or other.at.x + other.size.x > at.x + size.x
+        above = above or other.at.y < at.y
+        below = below or other.at.y + other.size.y > at.y + size.y
+      end
+      if (left or right) and (above or below) then
+        hl.dispatch(hl.dsp.layout("movetoroot"))
+      end
+
+      -- Matching starts on the requested axis mean the split needs rotating.
+      local other_start = math.huge
+      for _, other in ipairs(others) do
+        other_start = math.min(other_start, other.at[axis])
+      end
+      if window.at[axis] == other_start then
+        hl.dispatch(hl.dsp.layout("togglesplit"))
+      end
+      if (window.at[axis] < others[1].at[axis]) ~= first then
+        hl.dispatch(hl.dsp.layout("swapsplit"))
+      end
+    end
+
+    for _, binding in ipairs({
+      { "Left", "x", true }, { "Right", "x", false },
+      { "Up", "y", true }, { "Down", "y", false },
+    }) do
+      local key, axis, first = table.unpack(binding)
+      hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = key:lower() }))
+      hl.bind("SUPER + SHIFT + " .. key, function() tile_focused(axis, first) end)
     end
     for _, pair in ipairs({ { "Left", "-1" }, { "Right", "+1" } }) do
       hl.bind("SUPER + CTRL + " .. pair[1], hl.dsp.focus({ monitor = pair[2] }))
       hl.bind("SUPER + CTRL + SHIFT + " .. pair[1], hl.dsp.window.move({ monitor = pair[2] }))
     end
-    for i = 1, 9 do
-      hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = tostring(i) }))
-      hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = tostring(i) }))
+    -- XKB codes 10–19 are the number row (1–9, 0), independent of Shift.
+    for i = 1, 10 do
+      local key = "code:" .. (9 + i)
+      hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = i }))
+      hl.bind("SUPER + SHIFT + " .. key, function()
+        pending_tty = nil
+        hl.dispatch(hl.dsp.window.move({ workspace = i }))
+      end, { description = "Move focused window to workspace " .. i })
     end
-    hl.bind("SUPER + L", exec("${pkgs.systemd}/bin/loginctl lock-session"))
-    hl.bind("SUPER + SHIFT + S", exec("${screenshot}/bin/hyprland-screenshot"))
-    hl.bind("Print", exec("${screenshot}/bin/hyprland-screenshot --full"))
+
+    local function resize_focused(step)
+      local window = hl.get_active_window()
+      if not window or (window.fullscreen or 0) ~= 0 then return end
+      local function resize(x, y)
+        hl.dispatch(hl.dsp.window.resize({ x = x, y = y, relative = true }))
+      end
+      if window.floating then
+        resize(step, step)
+        return
+      end
+
+      -- Dwindle moves split boundaries. Probe their directions before committing
+      -- the rest of the step, since either axis can be on the far side of a split.
+      local before = window.size
+      resize(1, 1)
+      local after = window.size
+      local function remaining(delta)
+        if delta < 0 then return -step - 1 end
+        if delta > 0 then return step - 1 end
+        return 0
+      end
+      resize(remaining(after.x - before.x), remaining(after.y - before.y))
+    end
+
+    -- The main plus key is unshifted equal. Reserve Shift for application zoom.
+    for _, binding in ipairs({
+      { "equal", 48, "equal" }, { "minus", -48, "minus" },
+      { "KP_Add", 48, "equal" }, { "KP_Subtract", -48, "minus" },
+    }) do
+      local key, step, zoom = table.unpack(binding)
+      hl.bind("SUPER + " .. key, function() resize_focused(step) end,
+        { repeating = true, description = step > 0 and "Grow focused window" or "Shrink focused window" })
+      hl.bind("SUPER + SHIFT + " .. key, hl.dsp.send_shortcut({ mods = "CTRL", key = zoom }),
+        { description = step > 0 and "Zoom in" or "Zoom out" })
+    end
+
     hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
     hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
-
     hl.bind("XF86AudioRaiseVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true })
     hl.bind("XF86AudioLowerVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true, locked = true })
     hl.bind("XF86AudioMute", exec("${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
@@ -398,5 +483,13 @@ in
     ${lib.optionalString osConfig.programs.steam.enable ''
       hl.bind("SUPER + G", exec("${osConfig.programs.steam.package}/bin/steam"))
     ''}
+    hl.on("hyprland.start", function()
+      hl.exec_cmd("${osConfig.programs.hyprland.package}/bin/hyprctl setcursor capitaine-cursors 24")
+      hl.exec_cmd("${lib.getExe sessionStart}")
+      hl.exec_cmd("${lib.getExe bar}")
+      hl.exec_cmd("${pkgs.mako}/bin/mako")
+      hl.exec_cmd("${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store")
+      hl.exec_cmd("${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${pkgs.cliphist}/bin/cliphist store")
+    end)
   '';
 }

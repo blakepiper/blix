@@ -19,6 +19,7 @@ local function connect(names, event)
 end
 outputs = { { name = "eDP-1" }, { name = "DP-7" } }
 assert(loadfile(arg[1]))()
+events["hyprland.start"]()
 flush()
 flush()
 assert(rules["DP-7"].mirror == "" and rules["eDP-1"].mirror == "DP-7")

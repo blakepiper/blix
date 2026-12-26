@@ -1,4 +1,4 @@
-# Optional Wayland compositor for workstation profiles; launched manually from a TTY.
+# Wayland compositor and screen locker for the Hyprland session.
 { ... }:
 {
   programs.hyprland.enable = true;

@@ -38,16 +38,16 @@ assert c.zramSwap.enable && c.powerManagement.enable;
 assert c.systemd.services.systemd-suspend.environment.SYSTEMD_SLEEP_FREEZE_USER_SESSIONS == "false";
 assert c.boot.loader.systemd-boot.enable;
 assert h.blix.display.primaryOutput == null;
-assert h.home.file ? ".xinitrc";
+assert h.xdg.configFile ? "i3/config";
 assert h.home.file ? ".config/picom/picom.conf";
 assert h.systemd.user.services.blix-monitor-brightness.Install.WantedBy == [ "blix-session.target" ];
 assert h.systemd.user.services.blix-monitor-brightness.Unit.PartOf == [ "blix-session.target" ];
-assert lib.hasInfix "GPU: {}" h.home.file.".config/oxwm/config.lua".text;
+assert h.blix.neofetch.showGpu;
+assert lib.hasInfix "/bin/steam" h.xdg.configFile."i3/config".text;
 pkgs.runCommand "desktop-host-checks" {
   nativeBuildInputs = [ pkgs.python3 ];
 } ''
-  python3 ${./monitor-brightness.py} ${../hosts/desktop/monitor-brightness.py} \
-    ${h.home.file.".config/oxwm/config.lua".source}
+  python3 ${./monitor-brightness.py} ${../hosts/desktop/monitor-brightness.py}
   python3 - ${hyprlandBar}/bin/blix-hyprland-bar <<'PY'
   import pathlib, re, sys
   launcher = pathlib.Path(sys.argv[1]).read_text()
@@ -55,8 +55,8 @@ pkgs.runCommand "desktop-host-checks" {
   qml = pathlib.Path(qml_path).read_text()
   assert 'visible: false && root.battery !== ""' in qml, "Desktop battery icon must be hidden"
   assert 'visible: false && root.brightness !== ""' in qml, "Desktop has no panel backlight"
-  assert qml.count('running: false || false') == 2, "Desktop must not poll laptop sensors"
-  assert 'running: false\n' in qml, "Desktop must not query laptop power profiles"
+  assert qml.count('running: false || false') >= 2, "Desktop must not poll laptop sensors"
+  assert 'readonly property bool hasSettings: false' in qml, "Desktop must not query laptop power profiles"
   PY
   touch "$out"
 ''

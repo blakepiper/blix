@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  # OXWM executes TERMINAL as one executable, so keep IPC arguments here.
+  # Keep IPC arguments inside the terminal launcher.
   launcher = pkgs.writeShellScriptBin "blix-terminal" ''
     exec ${lib.getExe config.programs.ghostty.package} +new-window "$@"
   '';
@@ -56,13 +56,7 @@ in
 
   home.sessionVariables.TERMINAL = lib.getExe launcher;
 
-  # Home Manager already installs Ghostty's D-Bus activation and user unit.
-  # Start it after the manual X session imports DISPLAY, without opening a window.
-  systemd.user.targets.blix-session.Unit.Wants = [ "app-com.mitchellh.ghostty.service" ];
   xdg.configFile."systemd/user/app-com.mitchellh.ghostty.service.d/blix-session.conf".text = ''
-    [Unit]
-    PartOf=blix-session.target
-    ConditionEnvironment=DISPLAY
 
     [Service]
     # Ghostty 1.3.1 can notify READY before installing its SIGUSR2 handler.

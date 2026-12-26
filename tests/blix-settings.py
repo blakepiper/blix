@@ -139,9 +139,10 @@ class RuntimeTests(unittest.TestCase):
 
     def test_transparency_restarts_picom_and_survives_the_next_session(self):
         original = (source / "picom.conf").read_text()
-        self.assertTrue(core.transparency_enabled())
-        self.assertEqual(core.prepare_picom_configuration().read_text(), original)
+        self.assertFalse(core.transparency_enabled())
+        self.assertEqual(core.prepare_picom_configuration(True).read_text(), original)
         preferences = core.Preferences()
+        preferences.update("transparency", True)
         preferences.update("blank_seconds", 600)
         with patch.object(core, "command") as command:
             core.set_transparency(False)
@@ -152,7 +153,7 @@ class RuntimeTests(unittest.TestCase):
         with patch.object(core, "command"):
             core.set_transparency(True)
         self.assertEqual(path.read_text(), original)
-        self.assertNotIn("transparency", preferences.read())
+        self.assertTrue(preferences.read()["transparency"])
         self.assertEqual(preferences.read()["blank_seconds"], 600)
 
     def test_window_transparency_is_owned_by_hyprland_configuration(self):
@@ -160,7 +161,7 @@ class RuntimeTests(unittest.TestCase):
                 patch.object(core, "command") as command:
             with self.assertRaisesRegex(SettingsError, "configured by the Hyprland session"):
                 core.set_transparency(False)
-        self.assertTrue(core.transparency_enabled())
+        self.assertFalse(core.transparency_enabled())
         command.assert_not_called()
 
     def test_transparency_failure_restores_the_previous_opacity_and_preference(self):
@@ -515,11 +516,9 @@ class WifiTests(unittest.TestCase):
 
     def test_shortcut_reference_reads_current_bindings(self):
         with tempfile.TemporaryDirectory(prefix="blix-shortcut-test-") as directory:
-            path = Path(directory) / "config.lua"
-            path.write_text('local mod = "Mod4"\noxwm.key.bind({ mod, "Shift" }, "S", oxwm.spawn("screenshot-region"))\n')
-            self.assertEqual(core.shortcut_reference(path), [("Super + Shift + S", "Region screenshot")])
-            path.write_text('local mod = "Mod1"\noxwm.key.bind({ mod }, "F", oxwm.spawn("firefox"))\n')
-            self.assertEqual(core.shortcut_reference(path), [("Alt + F", "Firefox")])
+            path = Path(directory) / "config"
+            path.write_text("bindsym $mod+Shift+s exec --no-startup-id /bin/maim -s\n")
+            self.assertEqual(core.shortcut_reference(path), [("Alt + Shift + s", "Screenshot")])
 
     def test_wifi_profiles_and_security(self):
         from radios import wifi_connection, wifi_security
@@ -868,20 +867,20 @@ class GuiTests(unittest.TestCase):
 
     def test_transparency_applies_immediately_without_discarding_monitor_edits(self):
         self.page("display")
-        self.assertTrue(self.window.transparency_switch.get_active())
+        self.assertFalse(self.window.transparency_switch.get_active())
         self.window.display_controls["eDP-1"]["x"].set_value(80)
-        self.window.transparency_switch.set_active(False)
+        self.window.transparency_switch.set_active(True)
         self.assertFalse(self.window.transparency_switch.get_sensitive())
         self.pump()
-        self.assertFalse(self.window.demo.transparency)
-        self.assertFalse(self.window.preferences.read()["transparency"])
+        self.assertTrue(self.window.demo.transparency)
+        self.assertTrue(self.window.preferences.read()["transparency"])
         self.window.refresh()
         self.pump()
         self.assertEqual(self.window.display_controls["eDP-1"]["x"].get_value(), 80)
         self.assertTrue(self.window.display_apply.get_sensitive())
-        self.window.transparency_switch.set_active(True)
+        self.window.transparency_switch.set_active(False)
         self.pump()
-        self.assertTrue(self.window.demo.transparency)
+        self.assertFalse(self.window.demo.transparency)
         self.assertNotIn("transparency", self.window.preferences.read())
         self.assertFalse(self.window.demo.calls)
         self.window.search.set_text("transparency")

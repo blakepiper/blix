@@ -15,7 +15,7 @@
     plugin-list = lib.mkAfter [ "!StatusIcon" "!ShowConnected" "!StatusNotifierItem" ];
   };
 
-  # OXWM has no tray target. Keep the pairing agent with the manual X11
+  # i3 has no tray target. Keep the pairing agent with the X11
   # session, without waiting for a tray or ordering it after its own target.
   systemd.user.services.blueman-applet = lib.mkIf config.services.blueman-applet.enable {
     Unit.Requires = lib.mkForce [ ];

@@ -7,53 +7,29 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Device, kernel, firmware and Android boot-image support only.
-    mobile-nixos = {
-      url = "github:mobile-nixos/mobile-nixos";
-      flake = false;
-    };
   };
 
-  outputs = { nixpkgs, home-manager, mobile-nixos, ... }:
+  outputs = { nixpkgs, home-manager, ... }:
     let
       overlays = [
         (import ./overlays/desktop.nix)
       ];
       mkHost = import ./lib/mk-host.nix { inherit nixpkgs home-manager overlays; };
-      phone = mkHost {
-        system = "aarch64-linux";
-        specialArgs = { inherit mobile-nixos; };
-        modules = [ ./hosts/phone ];
-      };
-      phoneBootstrap = buildSystem: mkHost {
-        system = "aarch64-linux";
-        specialArgs = { inherit mobile-nixos; };
-        modules = [
-          ./hosts/phone/bootstrap-system.nix
-          { nixpkgs.buildPlatform = buildSystem; }
-        ];
-      };
     in
     {
       nixosConfigurations = {
         t490 = mkHost { modules = [ ./hosts/t490 ]; };
         desktop = mkHost { modules = [ ./hosts/desktop ]; };
         zen = mkHost { modules = [ ./hosts/zen ]; };
-        inherit phone;
       };
 
       packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: {
         codex = (import nixpkgs { inherit system overlays; }).codex;
-        # On x86 this cross-compiles only the small bootstrap, not the desktop.
-        phone-bootstrap-images = (phoneBootstrap system).config.mobile.outputs.android.android-fastboot-images;
-      } // nixpkgs.lib.optionalAttrs (system == "aarch64-linux") {
-        phone-boot-image = phone.config.mobile.outputs.android.android-bootimg;
-        phone-fastboot-images = phone.config.mobile.outputs.android.android-fastboot-images;
       });
 
-      checks = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system:
+      checks = nixpkgs.lib.genAttrs [ "x86_64-linux" ] (system:
         import ./tests {
-          inherit mkHost system phone phoneBootstrap;
+          inherit mkHost;
           inherit (nixpkgs) lib;
           pkgs = nixpkgs.legacyPackages.${system};
         }

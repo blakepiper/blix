@@ -1,11 +1,38 @@
-* { font-family: "Terminus (TTF)", monospace; font-size: 16px; color: #c0caf5; }
-window { background: rgba(16,24,39,0.18); border: 1px solid rgba(192,202,245,0.4); border-radius: 18px; }
-#outer-box { padding: 18px; }
-#input { background: rgba(192,202,245,0.07); border: 1px solid rgba(192,202,245,0.22); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; box-shadow: none; }
-#input:focus { border-color: #7aa2f7; }
-#scroll { margin: 0; }
-#entry { padding: 10px 14px; margin: 3px 0; border: 1px solid transparent; border-radius: 10px; }
-#entry:selected { background: rgba(122,162,247,0.20); border-color: rgba(122,162,247,0.5); }
-#entry:hover { background: rgba(192,202,245,0.10); }
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 14px;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+window {
+  background: transparent;
+  border: none;
+}
+
+#outer-box {
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(16, 18, 24, 0.24) 45%, rgba(10, 12, 16, 0.33));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.18);
+}
+#scroll, #inner-box, #entry { background: transparent; }
+#input {
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  box-shadow: none;
+  caret-color: white;
+}
+#input:focus { border-color: rgba(255, 255, 255, 0.5); }
+#entry { padding: 9px 12px; margin: 2px 0; border-radius: 10px; }
+#entry:hover { background: rgba(255, 255, 255, 0.10); }
+#entry:selected {
+  background: rgba(255, 255, 255, 0.19);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
 #text { margin: 0 8px; }
 #img { margin-right: 10px; }

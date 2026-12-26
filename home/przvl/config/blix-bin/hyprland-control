@@ -1,0 +1,50 @@
+# The bar and Wofi share the same action IDs, icons and labels.
+
+set -euo pipefail
+
+actions=(lock signout tty suspend reboot shutdown)
+labels=('  Lock display' '󰍃  Sign out' '  TTY' '  Suspend' '  Reboot' '⏻  Shut down')
+
+switch_console() {
+  busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 \
+    org.freedesktop.login1.Seat SwitchTo u "$1"
+}
+
+action=${1-}
+if [[ $action == "--list" ]]; then
+  for i in "${!actions[@]}"; do
+    printf '%s\t%s\n' "${actions[i]}" "${labels[i]}"
+  done
+  exit 0
+fi
+if [[ -z $action ]]; then
+  selection=$(printf '%s\n' "${labels[@]}" | wofi --dmenu --hide-search --no-custom-entry \
+    --width 330 --lines 6 --prompt "Session") || exit 0
+  for i in "${!actions[@]}"; do
+    if [[ $selection == "${labels[i]}" ]]; then
+      action=${actions[i]}
+      break
+    fi
+  done
+fi
+
+case $action in
+  lock) exec loginctl lock-session ;;
+  suspend) exec @suspend@ ;;
+  tty)
+    if ! switch_console 6; then
+      notify-send 'Could not switch consoles' 'The desktop is still running.'
+      exit 1
+    fi
+    ;;
+  signout)
+    exec hyprctl dispatch 'hl.dsp.exit()'
+    ;;
+  reboot)
+    exec systemctl reboot
+    ;;
+  shutdown)
+    exec systemctl poweroff
+    ;;
+  *) exit 2 ;;
+esac

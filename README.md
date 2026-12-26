@@ -5,64 +5,40 @@
 # blix
 
 Declarative NixOS and Home Manager configuration for the `przvl` user. The
-flake defines `zen`, `t490`, `desktop`, and a OnePlus 6T `phone`, with the same
-Blix-style OXWM desktop session. The phone's bootstrap physically booted on
-2026-10-14; its installed native boot and accelerated OXWM/Ghostty desktop were
-verified on 2026-10-15. See the phone section for the latest startup verification
-status and remaining hardware issues.
-Its independent user composition lets its applications and environment evolve
-separately from the workstations.
+flake defines three workstations, `zen`, `t490` and `desktop`.
 
 The laptop and desktop profiles select `linuxPackages_latest`, the latest stable
 kernel in the pinned Nixpkgs input, for Zen, T490 and Desktop. Kernel upgrades
 take effect after a reboot; previous generations remain available in the boot
-menu. The phone keeps its separate device-specific kernel and boot-image workflow.
+menu.
 
 The Ryzen/NVIDIA `desktop` host inherits the desktop profile and adds Steam,
 32-bit NVIDIA graphics, suspend VRAM preservation and zram. Desktop disables
 systemd's pre-suspend user-session freeze so Xorg can answer NVIDIA's VT switch.
 Physical suspend/resume passed on 2026-10-28: journals confirm S3 entry and
-resume, and the user confirmed successful wake. Its OXWM topbar brightness
-slider controls the first DDC/CI monitor; enable DDC/CI in the monitor menu if
-it reports `N/A`. It sits between volume and RAM; a session service coalesces
-slider requests so slow monitor transactions do not block the session. Desktop
-enables I2C access for the local logged-in user. The service reads brightness once at
-startup and caches confirmed slider changes; it never polls the monitor while
-idle because NVIDIA DDC reads cause rendering stalls. Changes made with the
-monitor's buttons are reflected after restarting the brightness service.
-Desktop also lists its GPU in Neofetch and shows NVIDIA GPU utilization beside
-CPU in the topbar, refreshed every five seconds (`N/A` if unavailable).
+resume, and the user confirmed successful wake. Desktop enables I2C access
+for the i3 session’s DDC/CI worker and lists its GPU in Neofetch.
 Steam games remain opaque via Picom's `STEAM_GAME` property and `steam_app_`
 class/instance rules, including windowed and unfocused games; eligible fullscreen
 games bypass composition. Zen and Desktop select `modules/desktop/steam.nix`,
-which supplies Steam, its `pactl` utility and an OXWM patch that directly focuses
-Steam game windows whose Proton input hints otherwise leave keyboard focus on Steam. Other clients
-retain their input hints. Restart the X session after activating an OXWM update.
-Both hosts import `home/przvl/programs/steam.nix` to launch Steam with Super+G.
-Physical gameplay verification of this workaround remains pending.
-Its hardware file contains detected storage configuration. See the
+which supplies Steam and its `pactl` utility. Launch Steam with Alt+G in i3
+or Super+G in Hyprland.
+Desktop’s hardware file contains detected storage configuration. See the
 [desktop installation guide](docs/desktop-install.md) for manual UEFI installation
 and physical graphics/suspend checks.
 
 When a Desktop update changes the NVIDIA driver, stage it with
 `sudo nixos-rebuild boot --flake .#desktop`, then reboot when ready. A live
 `switch` can update Xorg's driver while the previous NVIDIA kernel module stays
-loaded, causing `startx` to fail with `no screens found` and an `NVRM: API
+loaded, causing Xorg to fail with `no screens found` and an `NVRM: API
 mismatch` in `journalctl -b -k`. If this happens after a successful update,
-reboot into the updated default generation, log in, and run `startx` again.
+reboot into the updated default generation and sign in through SDDM.
 
 The desktop uses:
 
-- Zen, T490 and desktop start Xorg manually with `startx`. The phone logs in as `przvl`
-  and starts Xorg automatically on tty1; none uses a display manager.
-- OXWM is the window manager, with the Blix configuration and local patches.
-- Ghostty, `rofi`, `picom`, `xsecurelock`, `xss-lock`, `clipmenu`, and Thunar provide
-  the terminal, launcher, compositor, locking, clipboard, and file-manager
-  pieces.
-  `Super+Space` and `Super+D` open Rofi for installed applications and commands.
+- SDDM offers Minimal X11 (i3), Hyprland and KDE Plasma on all three hosts.
 - Ghostty runs Bash with ble.sh for interactive editing, highlighting and
-  completion. Home Manager manages its settings and Bash integration; OXWM's
-  terminal binding uses the same executable as `$TERMINAL`.
+  completion. Home Manager manages its settings and Bash integration.
   Its session service uses `Type=notify` with an explicit SIGUSR2 reload while
   Ghostty 1.3.1 needs the [systemd 262 startup workaround](https://github.com/ghostty-org/ghostty/pull/14399).
   Clicking within the current shell command moves the editing cursor there.
@@ -71,7 +47,7 @@ The desktop uses:
 - Home Manager creates the user services and scripts for display hotplugging,
   locking, clipboard history, screenshots, brightness, status, and audio.
 - Blix Settings is a native GTK app for display, audio, Bluetooth, networking,
-  power and input controls. `Super+S` opens or focuses its window.
+  power and input controls. Alt+S in i3 or Super+S in Hyprland opens or focuses its window.
 - Firefox is managed with the Blix privacy policies and force-installed uBlock
   Origin, Dark Reader, and Enhancer for YouTube extensions. Its default profile
   includes the captured privacy preferences, vertical tabs, square corners,
@@ -92,14 +68,13 @@ place of Mason downloads, and preserves the writable lazy.nvim lockfile.
 
 ```text
 flake.nix                         Inputs, host composition, and checks
-flake.lock                        Pinned nixpkgs, Home Manager and Mobile NixOS
+flake.lock                        Pinned nixpkgs and Home Manager
 lib/mk-host.nix                   Platform, overlays, and Home Manager wiring
-overlays/desktop.nix              OXWM patches and the Neofetch package
+overlays/desktop.nix              The Neofetch package
 
 profiles/
 ├── laptop.nix                    Shared workstation environment and laptop defaults
-├── desktop.nix                   Shared workstation environment and desktop defaults
-└── phone.nix                     Independent phone system and user composition
+└── desktop.nix                   Shared workstation environment and desktop defaults
 
 modules/boot/uefi.nix             Optional UEFI/systemd-boot defaults
 
@@ -116,7 +91,8 @@ modules/common/
 
 modules/desktop/
 ├── default.nix                   Optional desktop environment composition
-├── session.nix                   X11, startx, and OXWM
+├── picker.nix                    SDDM sessions and Plasma package selection
+├── hyprland.nix                  Wayland compositor and PAM integration
 ├── services.nix                  Graphics, PipeWire, polkit, rtkit, and Blueman
 ├── fonts.nix                     Desktop fonts
 └── packages.nix                  X11 utilities and graphics diagnostics
@@ -138,22 +114,11 @@ hosts/<host>/
 ├── home.nix                      Machine-dependent Home Manager composition
 └── display.nix                   Host display connectors and scaling
 
-hosts/phone/
-├── default.nix                   ARM fajita host selecting the normal phone profile
-├── hardware.nix                  Mobile NixOS hardware, boot, firmware and rootfs
-├── input.nix                     Phone Bluetooth modifier and touchscreen rotation
-├── bluetooth.nix                 Phone-only silent Blueman reconnect patch
-├── bootstrap.nix                 Temporary USB networking and key-only USB/Wi-Fi SSH
-├── bootstrap.pub                 Public key for temporary installation access
-├── bootstrap-system.nix          Small installation userspace, without the desktop
-├── home.nix                      Machine-dependent user composition
-└── display.nix                   Verified DSI-1 panel in landscape orientation
-
 home/przvl/
 ├── base.nix                      Shared identity, state version and capabilities
-├── default.nix                   Workstation user composition for zen and t490
-├── phone.nix                     Independent phone application and session choices
-├── environments/oxwm.nix         Reusable OXWM services, helpers and settings
+├── default.nix                   Workstation user composition for all hosts
+├── environments/i3.nix           Minarch bindings and X11 session services
+├── environments/hyprland.nix     Blarchy compositor and bar
 ├── hardware/
 │   ├── default.nix               Typed user capabilities
 │   ├── bluetooth.nix             Bluetooth manager and session pairing agent
@@ -163,20 +128,19 @@ home/przvl/
 ├── programs/                     Bash, Firefox, Git, Neovim, tmux, and tools
 ├── services/blix.nix              Blix session target and user services
 ├── scripts/blix.nix               Wrapped Blix scripts
-├── x11.nix                       Dotfiles and generated ~/.xinitrc
-└── config/                       OXWM, Picom, Neovim, and script assets
+├── x11.nix                       X11 display environment and session defaults
+└── config/                       i3, Picom, Neovim, and script assets
 
 packaging/
 ├── blix-settings/                Native settings app, backends and GTK styling
-├── oxwm/                         Patches applied to the pinned OXWM release
+├── hyprglass/                    Pinned Hyprland plugin
 └── neofetch/                     Pinned Neofetch and NixOS compatibility fixes
 
 tests/
-├── default.nix                   Checks for x86_64-linux and aarch64-linux
+├── default.nix                   Checks for x86_64-linux
 ├── profile-fixture.nix           Synthetic hardware for evaluation/build checks
 ├── machine-profiles.nix          Profile defaults and hardware overrides
-├── environment-composition.nix   Shared foundation and phone environment replacement
-├── phone-hardware.nix            Real fajita/bootstrap integration assertions
+├── environment-composition.nix   Shared foundation and environment replacement
 ├── keyboard-mapping.nix          Compiled keyboard hwdb and modifier checks
 ├── keyboard-mapping.py           Win/Cmd modifier regression checks
 ├── display-hotplug.py            Monitor, rotation, scaling, and reconnect checks
@@ -193,24 +157,21 @@ or user-session services. Profiles explicitly choose their system environment
 and Home Manager composition.
 
 `zen` and `t490` inherit the laptop profile and share `home/przvl/default.nix`.
-The desktop profile uses that workstation composition too. The phone profile
-selects `home/przvl/phone.nix`, which chooses reusable application modules
-individually and does not import the workstation composition. All three profiles
-currently opt into `modules/desktop` and `home/przvl/environments/oxwm.nix` to
-preserve the existing environment. Profiles supply defaults, shared modules
+The desktop profile uses that workstation composition too. Both profiles
+select the same desktop modules. Profiles supply defaults, shared modules
 implement capability-based behavior, and hosts supply facts and exceptions.
 
-| Default | Laptop | Desktop | Phone |
-| --- | --- | --- | --- |
-| `blix.machine.type` | `"laptop"` | `"desktop"` | `"phone"` |
-| `hasBattery`, `hasBacklight` | `true` | `false` | `true` |
-| `hasTouchpad`, `hasLid` | `true` | `false` | `false` |
-| `hasBluetooth` | `true` | `false` | `true` |
-| Lid close, on battery or external power | Suspend | Ignore | Ignore |
-| Lid close while docked | Ignore | Ignore | Ignore |
-| `blix.display.layout` | `"mirror"` | `"extend"` | `"extend"` |
-| `blix.display.blankAfterSeconds` | `0` | `0` | `300` |
-| Boot provider | UEFI/systemd-boot | UEFI/systemd-boot | Supplied by hardware layer |
+| Default | Laptop | Desktop |
+| --- | --- | --- |
+| `blix.machine.type` | `"laptop"` | `"desktop"` |
+| `hasBattery`, `hasBacklight` | `true` | `false` |
+| `hasTouchpad`, `hasLid` | `true` | `false` |
+| `hasBluetooth` | `true` | `false` |
+| Lid close, on battery or external power | Suspend | Ignore |
+| Lid close while docked | Ignore | Ignore |
+| `blix.display.layout` | `"mirror"` | `"extend"` |
+| `blix.display.blankAfterSeconds` | `0` | `0` |
+| Boot provider | UEFI/systemd-boot | UEFI/systemd-boot |
 
 Capabilities are typed NixOS options under `blix.machine` and can be overridden
 in `hosts/<host>/default.nix`. For example, a laptop without a controllable
@@ -225,27 +186,22 @@ and the user session supplies its pairing agent.
 The Blueman pairing agent starts with the Blix X11 session without requiring a
 system tray. The unused tray icon plugins are disabled while pairing, automatic
 reconnects and notifications remain available. Launch `blueman-manager` from
-Rofi or a terminal to pair, trust and connect devices. Pairing records stay on the machine; hosts can opt out with
+dmenu or a terminal to pair, trust and connect devices. Pairing records stay on the machine; hosts can opt out with
 `blix.machine.hasBluetooth = false`.
 The shared X11 session runs Dunst before the pairing agent. Bluetooth status
 notifications have no icon, expire after two seconds, and leave no history;
 they do not request window focus. Pairing and authorization requests remain
-actionable until answered. The phone retains its disabled connection popups.
+actionable until answered.
 
 Charge thresholds, Wi-Fi power quirks, and panel-driver workarounds remain
 host-specific. The profiles share manual suspend and locking before suspend.
-On `zen` and `t490`, click **Bat** in the topbar to choose **Performance**,
-**Balanced**, or **Power Saver**. The popup uses the same native font, colors
-and placement as Vol and Bri; the active mode has a colored marker. Click an
-option, or use Up/Down and Enter. Escape or clicking outside dismisses it.
+On Zen and T490 the Hyprland battery menu offers Performance, Balanced and Power Saver.
 The same three choices are in **Blix Settings → Power → Power mode**. Both
 controls read TLP's current profile; confirmed choices are saved in the user's
 Blix settings and restored at login. Connecting a charger and resuming from
 suspend preserve the choice. Before login, T490 defaults to Performance and
 Zen to Balanced. If the service is unavailable, the settings app disables
 the choices and shows the error while retaining the other Power controls.
-After the first rebuild, start a new X session to load the updated window
-manager and battery click menu.
 
 The hosts explicitly import `modules/hardware/power-profiles/intel.nix`, which
 enables TLP's profile daemon (`tlp-pd`) and supplies common Intel HWP defaults.
@@ -264,25 +220,16 @@ imposed. Firmware support determines which platform controls take effect.
 These are hardware-informed policies, not measured battery-runtime guarantees;
 Zen's profile behavior still needs live verification. Charge limits remain
 75–80% on T490 and 79% on Zen in every mode. T490 keeps Wi-Fi power saving off
-in all three modes to preserve its connection workaround. The phone and generic
+in all three modes to preserve its connection workaround. Generic
 profiles do not enable these Intel-specific power controls.
-
-The phone profile also enables zram and UPower, requests orderly shutdown at 3%
-battery, and makes a short power-button press lock the session. The phone has
-no automatic idle lock, suspend or display power-off; use the software controls
-or power button explicitly. Its display timeout defaults to zero, and logind
-ignores idle sessions. Other profiles leave automatic suspend to verified host
-policy. Hosts can override individual logind defaults through
-`services.logind.settings.Login`.
 
 Laptop and desktop profiles explicitly select `modules/hardware/suspend.nix`.
 It enables systemd suspend without forcing a hardware sleep state; firmware and
-the kernel choose s2idle/deep. The phone does not import this policy or the
-workstation suspend launcher. Desktop retains its NVIDIA-specific
+the kernel choose s2idle/deep. Desktop retains its NVIDIA-specific
 `SYSTEMD_SLEEP_FREEZE_USER_SESSIONS=false` workaround.
 
-Use **Suspend** in the app menu, **Blix Settings → Power**, **Super+Shift+L**, or
-**Sleep**. The workstation OXWM Control menu uses the same `blix-suspend` helper.
+Use **Suspend** in the i3 or Hyprland session menu or use Plasma’s own power controls.
+Blix Settings also provides the `blix-suspend` helper in i3 and Hyprland.
 It checks that the active desktop's lock service holds its sleep delay inhibitor
 before asking logind to suspend. `blix-suspend --check` only verifies readiness.
 The X11 `xss-lock` service and the Hyprland `hypridle` service lock on logind's
@@ -291,14 +238,14 @@ Hypridle waits for Hyprland to report that the Wayland lock surface is active
 before releasing its sleep inhibitor. Neither session adds an automatic idle
 lock. Laptop lid-close handling is already declared
 in `modules/hardware/power.nix`: suspend on battery or AC, and ignore the lid
-while docked. Desktop and phone lid handling stays disabled through capabilities.
+while docked. Desktop lid handling stays disabled through capabilities.
 Zen's journal confirms physical lid close/open and completed s2idle resumes;
 physical verification of Hyprland and each other machine is separate
 from evaluation/build tests.
 
 Keyboard, mouse, touchpad, lid and Bluetooth policy live in separate files under
 `modules/hardware/`. Natural scrolling applies to ordinary mice and all touchpads,
-including external touchpads on desktop and phone hosts using the X11 environment.
+including external touchpads on desktops using the X11 environment.
 The shared foundation includes only power and Bluetooth policy; the desktop
 selects keyboard, mouse and touchpad policy through `modules/hardware/x11.nix`.
 Pointing sticks and tablets retain their existing behavior. `hasTouchpad` enables
@@ -336,9 +283,8 @@ inherited layout, so a laptop can use extended monitors too.
 Rotation is reapplied on startup and reconnect. `dpi` optionally sets X11,
 Xft and GTK font/UI sizing; it defaults to `null` so existing hosts retain
 their current sizing. Font changes may require restarting applications.
-Rotation and DPI are host facts, rather than assumptions in the phone profile.
-`primaryOutput = null` selects the first connected output at runtime. The phone
-uses the observed `DSI-1` connector with left rotation and 192 DPI.
+Rotation and DPI are host facts.
+`primaryOutput = null` selects the first connected output at runtime.
 `blankAfterSeconds` controls idle DPMS display power-off; `0` disables it.
 
 A desktop's `display.nix` can be as small as:
@@ -352,32 +298,24 @@ A desktop's `display.nix` can be as small as:
 
 ## Blix Settings
 
-Open `blix-settings` from a terminal or launcher, or press `Super+S`. The app
+Open `blix-settings` from a terminal or launcher, or press Alt+S in i3 or Super+S in Hyprland. The app
 uses the existing NetworkManager, BlueZ, PipeWire/PulseAudio and X11 services;
 it also includes a searchable shortcut reference and system information.
-On the phone, tap the gear icon between the CPU and date sections of the
-topbar to open settings without a Bluetooth keyboard. The icon has a padded
-touch target and is selected only by `home/przvl/phone/topbar.nix`.
 
 - Display controls cover mirror/extend layouts, monitor positions, resolutions,
   each output's advertised refresh rates, rotation, scaling and brightness.
   Applying a layout starts a 15-second confirmation window. A separate watchdog
   restores the previous layout if it is rejected, times out or the app closes.
-  OXWM's Window transparency control applies immediately: on keeps the usual
+  i3 starts opaque by default. Turn on Window transparency for
   85% focused / 80% unfocused opacity and opaque Firefox video windows; off
   makes every window 100% opaque. The choice persists across sessions. Hyprland
   opacity is configured by the session and has no transparency control in Blix
   Settings.
   Night light has an on/off switch and a 0–100% intensity slider (6500K neutral
-  to 2500K warm). OXWM uses Gammastep; Hyprland uses Hyprsunset. Apply
+  to 2500K warm). i3 uses Gammastep; Hyprland uses Hyprsunset. Apply
   intensity saves the slider choice;
   switching off fully resets color adjustment. Choices persist across sessions.
-  This requires display-driver gamma support. On the phone's pinned 6.4.0 kernel,
-  the active display controller has no hardware gamma ramp or `GAMMA_LUT`
-  property: the settings save and Gammastep runs, but the panel does not change.
-  The [upstream SDM845 gamma driver work](https://gitlab.com/sdm845-mainline/linux/-/merge_requests/137)
-  addresses this missing capability; using it requires a separately validated
-  phone kernel and the staged boot-image update workflow below.
+  This requires display-driver gamma support.
 - Audio controls select speakers and microphones, adjust volume and mute,
   play a test tone, and show an optional microphone level meter without recording.
 - Bluetooth supports discovery, pairing confirmation, connection and forgetting
@@ -398,23 +336,24 @@ BlueZ owns pairing records. Neither is copied into the settings file.
 `blix-settings --demo` previews the interface with sample devices and in-memory
 preferences. It does not change hardware or saved settings.
 
-## Starting the session
+## Choosing a desktop
 
-On Zen, T490 and Desktop, log into a local TTY as `przvl`, then run:
+SDDM shows the session selector on its Breeze login screen. Pick a session,
+enter your password and sign in. Log out to choose another. All three sessions
+share the same home directory and applications. There is no automatic login.
 
-```sh
-startx
-```
+| Session | Terminal | Launcher | Session controls |
+| --- | --- | --- | --- |
+| Minimal X11 (i3) | Alt+Enter | Alt+Space | Alt+Shift+Space |
+| Hyprland | Super+Enter | Super+Space | Super+Shift+Space |
+| Plasma (Wayland) | Konsole | Meta | Plasma application menu |
 
-The full phone host enables getty autologin as `przvl` and invokes `startx`
-automatically on tty1. Its login-file guard leaves SSH, other TTYs and terminal
-windows as ordinary shells. The small installation bootstrap retains manual
-login and does not include Xorg.
-
-The generated `~/.xinitrc` starts the user session target, initializes the
-configured displays, starts Picom and the Blix helper services, and finally
-executes OXWM. The display helper uses these environment variables, populated
-from the host options:
+The i3 session follows Minarch. It uses Alacritty, dmenu, automatic splits,
+i3bar, i3status and Picom with GLX and VSync. Alt+S opens Blix Settings,
+Alt+V shows clipboard history, Alt+L locks and Alt+Shift+Q logs out.
+The launcher starts the X11 services in `blix-session.target`, waits for
+the xss-lock inhibitor and stops the target on exit. The display helper
+uses the following variables from host options.
 
 ```text
 BLIX_DISPLAY_LAYOUT
@@ -437,7 +376,7 @@ the navigation toolbar. Connecting the VPN remains a user choice.
 
 Firefox's local Blix Video Opacity extension marks a window's title with
 `[blix-video]` while its active tab plays an HTML video, including embedded
-videos and private windows. Picom and Hyprland make only marked Firefox
+videos and private windows. Hyprland and Picom with transparency enabled make only marked Firefox
 windows opaque;
 pause, completion, navigation and tab switching restore ordinary transparency.
 Tabs on x.com and its subdomains keep ordinary transparency, including when
@@ -450,133 +389,54 @@ live in `home/przvl/config/firefox/video-opacity/`; bump `manifest.json`'s versi
 when updating it. The isolated `firefox-video-opacity` check exercises playback,
 window/tab/frame lifecycle, browser restarts and Picom's rendered opacity.
 
-To leave the session, exit OXWM or use the configured lock/power controls and
-return to the TTY.
-
 Firefox’s own window-close button is hidden by the shared `userChrome.css` on
 all hosts and desktop environments. Desktop window controls and shortcuts remain
 available. Restart Firefox after activation to load browser chrome changes.
 Steam’s local desktop-entry override places it only in Games while preserving
 its URL handlers, translations and Library/Store actions.
 
-## Optional Hyprland session
+## Hyprland
 
-Laptop and desktop profiles install Hyprland alongside OXWM. From a local TTY,
-run `start-blix-hyprland` to start it; Super+Shift+Q returns to the TTY. OXWM still starts
-with `startx`. The phone remains X11 only. Hyprland uses dwindle tiling with
-new windows on the right or bottom and natural scrolling for mice and touchpads.
-`home/przvl/environments/hyprland.nix` contains these settings, familiar OXWM
-keybindings, the tools those bindings invoke, and the session font override.
-Quickshell supplies a transparent topbar on each Hyprland monitor with the
-active and occupied workspace numbers, a centered 24-hour clock, and battery,
-volume and brightness icons that reflect their current levels. Battery and internal
-backlight controls follow hardware capabilities: Desktop shows neither and skips
-their polling. Desktop also omits touchpad settings and laptop brightness keys;
-logind ignores lid events, while manual suspend and locking remain available.
-Its external-monitor DDC/CI brightness control currently belongs to OXWM. Each icon opens
-its own control card: battery
-shows an estimated time remaining and power modes, volume has a slider and
-mute, and brightness has a slider. These cards remain open while their
-controls are clicked. The battery icon displays a lightning bolt while charging.
-Scrolling over volume or brightness adjusts the level.
-Windows have a 4-pixel gap below the 36-pixel bar; control cards and the calendar
-share the same 40-pixel top offset. Side and bottom window gaps remain 10 pixels.
-The bar and the three right-side control backgrounds are fully
-transparent; the clock area passes clicks through. Focused windows use 85%
-opacity and unfocused windows 80%. Firefox windows return to full opacity
-during video playback, and Steam game windows remain opaque. Hyprsunset starts
-with the session and follows the saved night-light switch and intensity.
-Hyprland uses a 10 px outer gap and 10 px rounded window corners. A host-declared
-wallpaper is shown on every output with `swaybg`; Zen uses
-`~/Pictures/forest.jpg`, which remains a local image outside the flake.
-Laptop profiles with a declared
-primary connector use a connected external monitor as the mirror source at its
-native preferred mode and refresh rate. The laptop mirrors that screen, with
-letterboxing when aspect ratios differ. Unplugging restores the laptop panel
-as the source with automatic scaling. With multiple external monitors, the
-current source is retained until disconnected; otherwise connector-name order
-selects the source.
-Desktop needs a declared primary connector before mirroring can be configured.
-Hyprland has no automatic login. Its Night Light helper is owned
-by Blix Settings and runs only during the Hyprland session.
-The TTY launcher selects Tamsyn Bold for the Hyprland session, including apps
-started through D-Bus, and restores the normal font config when Hyprland exits.
-It raises small font requests to a readable bitmap size with full hinting,
-antialiasing disabled and embedded bitmap strikes for sharper text. On Zen, Ghostty uses
-Terminus TTF Bold at 15 pt in Hyprland for a readable retro terminal; other
-Hyprland hosts keep their Ghostty defaults, and OXWM keeps its Nerd Font
-settings. Hyprland's Super+Enter terminal uses a dark translucent background
-with HyprGlass refraction, edge highlights and light blur, while text remains
-opaque. The effect is restricted to that launcher's `com.blix.ghostty-glass`
-app ID, Blix Settings (Super+S), Wofi (Super+Space and Super+Shift+Space),
-Quickshell's workspace, clock and controls panes. These
-use contour-masked glass with opaque text. Blix Settings' Hyprland view
-uses the same clear glass preset as the topbar, with a floating navigation rail,
-rounded translucent cards, section-colored icons, and short page fades. Super+S
-selects the scalable Terminus font configuration so titles, labels and values
-can have distinct sizes and weights. Its X11 appearance stays independent. Daily display controls come before monitor
-arrangement; wide fields stack in narrower windows, action buttons sit with the
-controls they affect, and search explains when no settings match. Display Apply
-only commits monitor changes; brightness, audio, and the OXWM-only transparency
-control act immediately.
-Night-light warmth applies automatically after a short debounce, turns on above
-zero and turns off at zero. The switch restores a visible warmth when enabled;
-the bar preserves the last warmth when disabling night light. The topbar's three panes use a
-clearer material with lighter tint, reduced blur and gentler refraction than the
-terminal and popups. The workspace pane includes the distro logo and all regular
-workspaces, with animated insertion and removal, and text color indicating focus.
-It grows with the workspace list and scrolls on overflow. The clock remains
-centered and expands into the calendar; the right pane expands into the selected
-battery, volume or brightness menu. Each menu grows from its button pane as one
-continuous glass surface, with reversible eased motion and a delayed content
-reveal. The selected control forms a tab with curved shoulders that join directly into
-the menu; switching controls slides this tab and animates menu height without
-closing it. Native layer windows keep fixed dimensions throughout. A red system-info button
-sits before the battery in Quickshell. Its scrollable menu samples CPU, RAM,
-swap, GPU activity, load, uptime, root disk usage and temperature sensors every
-two seconds while open; it stops sampling when closed. GPU reporting uses
-NVIDIA's packaged tool, AMD sysfs, Intel Xe GT residency or readable DRM client
-engine counters (labeled GPU apps); unsupported readings say Unavailable.
-The collector is architecture-independent, with thermal-zone fallback for ARM;
-the phone retains its existing X11 session rather than enabling Quickshell. The brightness menu also
-includes night-light warmth (0 is off), saved through the same setting as Blix
-Settings and restored at login.
-The plugin is pinned in `packaging/hyprglass/default.nix` to the Hyprland 0.57 branch and
-built against the selected compositor's headers and toolchain. Update its
-compatible revision when upgrading Hyprland. Configuration lives in
-`home/przvl/environments/hyprland.nix` and `home/przvl/config/ghostty/glass.conf`.
-Firefox uses Tamsyn Bold for its interface and web page text in both
-sessions.
+The Blarchy-based session uses dwindle, spring animations, Capitaine cursors,
+Wofi, Ghostty and a Quickshell bar on each output. Super+T toggles the bar
+and gaps. Super+Shift+arrows tiles the focused window. Super+1 through 0
+select workspaces 1 through 10 and adding Shift moves the focused window.
+Super+V opens clipboard history, Super+N cycles night light, Super+L locks,
+Super+S opens Blix Settings and Super+Shift+Q switches to TTY6. Select
+**Sign out** in the session menu to return to SDDM.
 
-Super+Enter opens Ghostty; Super+Space or Super+D opens Wofi; Super+F and
-Super+B open Thunar and Firefox, and Super+S opens Blix Settings. Super+Q
-closes the active window, Super+P
-toggles floating, Super+Shift+F toggles fullscreen, and Super+1–9 selects a
-workspace. Super+Shift+1–9 moves the active window. Super+arrows focus windows,
-Super+Shift+arrows move them, and Super+Ctrl+left/right changes monitors.
-Super+L requests a logind session lock, which Hypridle fulfills with Hyprlock;
-the control menu uses the same path. Before suspend, Hypridle requests that
-session lock and waits for Hyprland to report it active. No automatic idle lock
-is configured. Super+Shift+Space opens the control menu;
-Super+Shift+S selects a screenshot region and Print
-captures the whole display. Volume, playback, and built-in brightness keys
-keep the OXWM assignments. OXWM-specific layout and clipboard history have no
-Hyprland equivalents in this minimal session. Blix Settings still uses X11
-commands for some controls. Hyprland's own config is at
-`~/.config/hypr/hyprland.lua`.
+HyprGlass is pinned in `packaging/hyprglass` and built against the selected
+compositor. Keep the plugin revision compatible when upgrading Hyprland.
+The session uses JetBrainsMono Nerd Font and applies glass to its Ghostty
+launcher, Wofi, Blix Settings and the three bar panes. The system information
+tab samples CPU, memory, storage, thermal and available GPU readings while open.
+Laptop hotplug policy lives in `home/przvl/config/hyprland-monitors.lua`.
+The external monitor supplies the mirror source at its native resolution.
+Unplugging restores the panel. Desktop keeps compositor defaults.
 
-Shared appearance in `home/przvl/appearance.nix` selects Tokyo Night Dark for
-GTK 3/4 and a matching Qt 5/6 Fusion palette, with JetBrainsMono Nerd Font.
-Ghostty, Neovim, btop, bat, lazygit, Thunar, Firefox chrome, notifications and Blix Settings use
-the same palette. Applications with their own embedded interface themes may
-need their own theme selection. Restart applications after changing toolkit
-themes; Qt platform integration is inherited by a new login session.
+## KDE Plasma
+
+Plasma uses its upstream Wayland session and System Settings. The package
+selection keeps Dolphin, Konsole, Ark and Spectacle. It omits optional extras
+such as Kontact, KMail, Elisa, Kate, Discover, remote desktop, additional
+wallpapers and the browser integration package. See
+`modules/desktop/picker.nix` for the exclusion list.
+The shared GTK theme remains available. Plasma controls its own Qt styling,
+display layout, notifications and screen locking.
+
+## Login recovery
+
+On the first deployment, prefer a staged boot with
+`sudo nixos-rebuild boot --flake .#zen` (substitute the intended hostname).
+Keep the previous generation available. If login fails, switch to a text
+console with Ctrl+Alt+F3 and inspect `journalctl -b -u display-manager` and
+`journalctl --user -b`. The previous generation is available in the boot menu.
 
 ## Adding a host
 
 1. Create `hosts/<hostname>/` and generate its hardware module with
    `nixos-generate-config --show-hardware-config`.
-2. Import the appropriate laptop, desktop, or phone profile and the hardware
+2. Import the appropriate laptop or desktop profile and the hardware
    module from the host's `default.nix`. Supply any additional boot provider.
 3. Set the hostname, the state version of that machine's installation, hardware
    quirks, capability overrides, and host-specific networking settings there.
@@ -592,487 +452,7 @@ nixosConfigurations = {
 };
 ```
 
-An ARM host sets `system = "aarch64-linux"` in `mkHost`. The real phone also
-passes `specialArgs = { inherit mobile-nixos; };` to its hardware module.
 Profiles choose capabilities; the host constructor chooses the package platform.
-
-## OnePlus 6T phone
-
-`profiles/phone.nix` owns phone system policy and chooses its system environment.
-`home/przvl/phone.nix` independently selects phone applications, reusable program
-configuration and user-session modules. The initial selection retains OXWM,
-Xorg, Ghostty, Rofi, Firefox and Neovim. Workstation application additions in
-`home/przvl/default.nix` or `home/przvl/programs/default.nix` do not automatically
-reach the phone. Changes to an individual reusable program module still affect
-every composition that imports it.
-
-Put phone-specific applications and user behavior in `home/przvl/phone.nix` or
-focused modules it imports. It can omit shared command-line packages or choose
-different program modules without replacing the workstation's package list.
-For a different session, replace the `modules/desktop` import in the phone system
-profile and the `environments/oxwm.nix` import and desktop-specific application
-and appearance modules in the phone user composition together. Replace X11-specific
-display settings such as `blix.display.blankAfterSeconds` as part of that change.
-The shared foundation remains usable without X11, a display connector or Blix
-user services.
-
-The profile selects no architecture, kernel, firmware, bootloader, partition
-layout, display connector or rotation. `hosts/phone/hardware.nix` imports the
-locked Mobile NixOS `oneplus-fajita` device layer; `flake.nix` selects
-`aarch64-linux`. This is regular NixOS userspace with a device-specific kernel
-and first-stage boot implementation. No Phoneputer desktop configuration,
-GNOME, Phosh, Plasma Mobile or Ubuntu Touch environment is imported.
-
-This preparation follows [Phoneputer](https://github.com/mwlaboratories/phoneputer),
-the [6T fork](https://github.com/rinnvxv/phoneputer), and
-[upstream fajita support](https://mobile.nixos.org/devices/oneplus-fajita.html).
-The lock pins Mobile NixOS at `2c132754323fc1915e8d21dcfc0ef68ab084c6fb`,
-which still selects the SDM845 `6.4.0` kernel and declares best-effort support.
-The fork's examples use GNOME/PulseAudio and a default root password; its README
-and `local.nix` disagree on that password. They are references for the hardware
-workflow, not configurations to copy into Blix. Existing Blix inputs retain
-their revisions; Phoneputer itself is not a build dependency.
-
-| Boundary | Phone configuration and verification |
-| --- | --- |
-| Bootloader | Android A/B boot image; no GRUB, UEFI or systemd-boot. An external loader hook reports that boot partitions are managed separately. |
-| Kernel and initrd | Upstream SDM845 kernel and Mobile stage-1. No PC kernel modules or generated laptop hardware file. No stage-0/kexec support. |
-| Firmware | Upstream OnePlus firmware plus the 6T's pinned TFA9894 speaker container, and Qualcomm support services. Only the OnePlus firmware package and its zstd wrapper are permitted as unfree. |
-| Filesystem | Generated ext4 image labeled `NIXOS_SYSTEM`, intended for existing `userdata`. No invented UUID or `/boot`. Filesystem auto-resize is enabled; GPT/partition growth is disabled. |
-| Audio | PipeWire with a phone-local O6T HiFi speaker profile. MultiMedia3 feeds the TFA9894 amplifier; WirePlumber excludes the kernel Loopback card. Microphone, headset and call routing remain unverified. |
-| Networking | Ordinary NetworkManager with Wi-Fi power saving disabled on this device as a provisional workaround for intermittent link stalls. The temporary USB profile is in `bootstrap.nix`; no competing wireless daemon, stage-2 phone DHCP server or embedded Wi-Fi password. |
-| Bluetooth and input | BlueZ, Blix's Blueman pairing agent, and touchpad defaults for the folding keyboard. Pairing state stays on the phone; mechanical USB key remapping does not apply to Bluetooth. |
-| Graphics | Xorg/Mesa/OXWM on verified DSI-1, 2340×1080 landscape at 60 Hz, with FD630 hardware acceleration. Touchscreen coordinates follow the selected rotation. |
-| Users | Shared `przvl` identity and Home Manager state `26.05`; system state `26.11`. The full phone automatically logs in as `przvl` and starts X on tty1. A local password is still used for locking and administrative commands. |
-
-The Wi-Fi workaround may increase battery use; its effect on the intermittent
-failures and battery life still needs longer observation.
-
-The phone selects NetworkManager INFO logging to retain connection-state and
-DHCP events for intermittent activation failures. To enable the same logging
-in an existing session without restarting NetworkManager or reconnecting Wi-Fi:
-
-```sh
-sudo nmcli general logging level INFO domains DEFAULT
-nmcli general logging
-journalctl -b -u NetworkManager -u wpa_supplicant --no-pager
-journalctl -b -k --no-pager
-```
-
-The live logging command lasts until NetworkManager restarts; the declarative
-default persists after the normal validated phone deployment. The folding
-keyboard's Blueman auto-connect selection is saved locally on the phone, rather
-than storing its pairing identity in the flake. Blueman retries the selected
-device at startup and every 60 seconds while the applet runs. The phone-only
-package patch in `hosts/phone/bluetooth.nix` makes automatic reconnects honor
-the existing disabled ConnectionNotifier preference, preserving silent
-reconnection. A successful physical reconnect still needs observation.
-
-The pinned upstream firmware package lacks `tfa98xx.cnt`; the initial boot
-confirmed the speaker driver's load failed with `ENOENT`. The phone hardware
-module adds the [OnePlus 6T vendor container](https://github.com/TheMuppets/proprietary_vendor_oneplus_fajita/blob/91bb0ea54fb0870c0b3ec2bc1c584ee456206cdf/proprietary/vendor/etc/firmware/tfa98xx.cnt)
-with a fixed checksum to the device firmware used by both stages. The built-in
-codec requests it in stage-1, so installing this fix requires the corresponding
-boot image as well as userspace. The installed image contains this blob and the
-missing-firmware error is gone. The pinned upstream UCM package also lacks a
-matching 6T profile. `hosts/phone/audio.nix` melds the local `ucm2/` speaker
-profile into that tree and excludes the kernel Loopback card from WirePlumber.
-The speaker uses `hw:O6T,2` (MultiMedia3) through QUAT_MI2S_RX, following the
-[SDM845 fajita profile](https://gitlab.com/sdm845-mainline/alsa-ucm-conf/-/blob/9ed12836b269764c4a853411d38ccb6abb70b383/ucm2/OnePlus/fajita/HiFi.conf).
-The running phone exposes this HiFi speaker sink and the amplifier starts
-successfully during a low-volume test; audible confirmation is pending.
-The local profile deliberately covers speaker playback only. It does not
-claim microphone, headset, or call support. This is a userspace-only change;
-it requires no new boot image. Use the staged update workflow below for
-persistence; a targeted WirePlumber restart can test the audio configuration
-without restarting the Qualcomm networking services.
-
-The synthetic `checks.aarch64-linux.phone-system` still uses fake storage and
-UEFI solely for composition tests. **Never flash or activate that fixture.**
-Use the actual phone outputs below. Evaluation, successful builds, and the
-`phone-hardware` assertions do not establish that this physical 6T will boot.
-
-### Build before device preparation
-
-From this repository on the T490, inspect the connected device with pinned tools:
-
-```sh
-nix shell --inputs-from . nixpkgs#android-tools nixpkgs#usbutils
-lsusb
-adb devices -l
-fastboot devices
-```
-
-On 2026-10-14, stock Android ADB identified this phone as **ONEPLUS A6010**,
-running OxygenOS **11.1.2.2 / Android 11**, build `ONEPLUS A6010_41_211125`,
-on slot **B**. After the authorized unlock and factory reset, fastboot confirmed
-`unlocked=yes`, 64 MiB boot partitions and a 118,112,366,592-byte userdata
-partition. Official fajita Lineage Recovery also boots on this device. These
-observations verify device preparation. The NixOS bootstrap then booted kernel
-`6.4.0` on aarch64, accepted key-only root SSH over USB, and resized the root
-filesystem within userdata to 108.2 GiB. Full desktop and peripheral validation
-remain separate checks. A charging indicator alone does not establish a working
-USB data connection.
-
-On 2026-10-15, the real native phone system and Android boot image from revision
-`b74fa13` passed a temporary RAM boot and a normal installed boot. Both boot
-slots read back the image's SHA-256, and the default profile and running system
-select the full phone generation. Home Manager activation, fresh key-only
-Wi-Fi SSH and zero failed system services were verified. The ARM composition
-fixture and ARM session-settings check also built successfully. The image is
-37,625,856 bytes with SHA-256
-`cf32916e374903eb4f837890ece7d20084d930920b6518402f891090d332d902`.
-OXWM and Ghostty were observed on the physical panel, with direct rendering on
-the Adreno 630. The Bluetooth keyboard connected, and landscape rotation was
-tested. Audible output still requires physical validation.
-
-Later suspend use on 2026-10-15 left the screen unresponsive and required a
-force restart. The journal records completed resumes at 18:15:53 and
-18:54:32, followed by DPU display-encoder errors; subsequent power-key presses
-still reached logind. Display restoration is therefore suspect, rather than a
-proven failure of the whole system to wake. Bluetooth UART wake is disabled in
-the observed runtime, although the power key is enabled. The keyboard remains
-paired and trusted. Blueman's explicit automatic-connect service list was empty
-during the incident; the keyboard is now selected locally for reconnects.
-Pairing alone does not configure those periodic attempts. Keep device pairing
-and reconnect selections on the phone.
-
-Wi-Fi firmware also crashed and recovered at 16:58 and 17:29, before those
-suspends. Subsequent boots repeatedly completed WPA authentication, then failed
-NetworkManager activation roughly 45 seconds later, with ath10k key-removal
-timeouts during disconnect. Wi-Fi was connected when the investigation began.
-The incident's WARN-level NetworkManager logs do not establish whether DHCP or
-another activation stage caused those retries; INFO logging is now configured
-for the next validated deployment. The saved network already disables Wi-Fi
-power saving, so that workaround has not
-resolved all reliability problems. Suspend/display recovery, keyboard wake and
-physical automatic reconnection verification, and Wi-Fi reliability remain
-unresolved; use Lock in place of Suspend pending further validation. Evidence
-is recorded locally in
-`/home/przvl/systemdebugging.md`.
-
-The initial live userspace switch stopped the Qualcomm modem/network services;
-the kernel then reported ath10k timeouts and unavailable Wi-Fi hardware during
-restart. Saved journals confirmed that the installation guard rolled back.
-A cold boot restored Wi-Fi. Use the staged boot/reboot workflow below on this
-kernel; preserve `/var/log/blix-phone-native-activation.log` and the kernel and
-NetworkManager journals when investigating a failed activation.
-
-The phone-only startup and display configuration was physically verified on
-2026-10-15. The running system and default profile select the corrected
-generation; getty logs in `przvl` and starts OXWM automatically on tty1.
-The desktop uses 2340×1080 landscape, 192 DPI, the forest wallpaper and a 22 pt
-Ghostty font. The user confirmed automatic desktop startup and readable terminal
-text. Home Manager activated successfully, temporary preview units were absent,
-and no system or user services were failed.
-
-Home Manager's explicit Bash login-file source had ignored the first text
-override. The corrected `programs.bash.profileExtra` hook passed checks that
-execute the generated login files on x86 and ARM, along with full flake,
-all-system and native ARM checks. Zen/T490's system derivations remain identical.
-
-One warm reboot after staging entered Qualcomm USB `05c6:900e` crash mode.
-A physical force restart restored normal boot into the corrected generation.
-The previous journal ends at the reboot request and `/sys/fs/pstore` is empty,
-so the cause remains unresolved. The kernel, initrd and boot partitions were
-unchanged by these preference updates; the earlier full native generation
-remains available for recovery. Linux SSH is unavailable in crash mode. Recover
-with a physical force restart, then inspect the previous journal and pstore
-before changing firmware; the USB mode alone does not identify the cause.
-
-Evaluate the actual host and build the small cross-compiled installation image:
-
-```sh
-nix eval .#nixosConfigurations.phone.config.system.build.toplevel.drvPath --raw
-nix build .#packages.x86_64-linux.phone-bootstrap-images --out-link result-phone-bootstrap
-ls -lh result-phone-bootstrap/
-sha256sum result-phone-bootstrap/boot.img result-phone-bootstrap/system.img
-sed -n '1,200p' result-phone-bootstrap/flash-critical.sh
-```
-
-The final command **reads** the generated script; do not execute it. The script
-writes both boot slots. The small bootstrap replaces the profile's desktop and
-phone application composition and extra CLI/documentation packages while
-keeping the shared foundation, real device layer, `przvl` user, Git, Nix,
-NetworkManager and temporary SSH. It is not the final
-Blix desktop. Cross-compilation may expose package/build incompatibilities even
-when evaluation succeeds; do not proceed with an incomplete build.
-
-On an ARM machine, or from a machine with a configured ARM builder, build the
-native bootstrap and full phone closure/images with:
-
-```sh
-nix build .#packages.aarch64-linux.phone-bootstrap-images --out-link result-phone-bootstrap-native
-nix build .#nixosConfigurations.phone.config.system.build.toplevel --no-link
-nix build .#packages.aarch64-linux.phone-fastboot-images --out-link result-phone
-```
-
-The T490 currently has no ARM builder or emulation. The x86 bootstrap output
-uses an x86 builder to cross-compile ARM code; the full desktop output requires
-an ARM builder. Both use the same locked nixpkgs and Mobile NixOS inputs.
-
-### Recovery and firmware preparation
-
-Follow the [official fajita installation guide](https://wiki.lineageos.org/devices/fajita/install/)
-and the locked Mobile NixOS device notes before installing the mainline images.
-The recovery boot image and DTBO must come from the same official fajita build;
-verify their sizes and SHA-256 values against the LineageOS download API.
-This device used the 2026-10-13 LineageOS 22.2 recovery, installed to the verified
-active slot B with `flash dtbo_b`, a bootloader restart, then `flash boot_b`.
-The recovery is temporary; Blix's boot images replace it later.
-
-Enter recovery using the phone's fastboot menu: press a volume button until
-`START` changes to `Recovery mode`, then press Power once. On this 6T,
-`fastboot reboot recovery` returned OKAY but stayed in fastboot. In Lineage
-Recovery, choose **Advanced → Enable ADB** to get a maintenance shell. Android's
-previous debugging authorization does not enable recovery ADB. Repeat this
-toggle after restarting recovery or completing a sideload.
-
-Verify `adb shell getprop ro.boot.slot_suffix` still reports `_b` before copying
-firmware from the known Android 11 slot. Save SHA-256 baselines for the paired
-firmware partitions and backups of the small bootloader partitions. This
-phone's initial comparison found 18 differing pairs out of 28, so merely
-checking that both slots are bootable does not establish firmware consistency.
-Use the official
-[`copy-partitions-20220613-signed.zip`](https://mirrorbits.lineageos.org/tools/copy-partitions-20220613-signed.zip)
-through **Apply update → Apply from ADB**, followed by `adb sideload`.
-With maintenance ADB already enabled, `adb reboot sideload` also enters this
-mode. The package copies active-slot firmware to the inactive slot and excludes
-boot, DTBO, system and vbmeta; it does not alter the GPT.
-
-After sideloading, choose **Advanced → Reboot to recovery**, then enable ADB
-again. Verify all copied A/B partition hashes against the saved active-slot
-baseline before flashing NixOS. A completed ADB transfer alone does not verify
-the writes. Preserve the existing GPT and use `userdata` for the Blix rootfs.
-On this phone, all 28 pairs were read back after the copy and matched the saved
-original slot B hashes.
-
-The T490's TLP USB autosuspend caused this fastboot device to return spurious
-`unknown command` responses after idling. Start the serial-specific helper
-**before entering fastboot**, and keep it running during the installation:
-
-```sh
-systemd-run --user --unit=blix-phone-usb-keepawake --collect \
-  --property=RuntimeMaxSec=30min \
-  "$(command -v python3)" "$PWD/hosts/phone/usb-keepawake.py" \
-  --serial '<serial from fastboot devices>' --seconds 1800
-```
-
-The helper uses existing USB device permissions, keeps a USBFS descriptor open
-only for the matching serial in fastboot, and reacquires it after a USB
-reenumeration. It claims no interface and sends no flashing commands. Its
-suspend inhibition ends when the descriptor closes; TLP configuration is not
-changed. Start a fresh bootloader session if it already entered the faulty
-state. Stop the helper after installation with
-`systemctl --user stop blix-phone-usb-keepawake.service`.
-
-### Device inspection and installation authorization
-
-Before changing anything on the phone, establish an authorized ADB connection
-and record these read-only facts when available:
-
-```sh
-adb -d shell getprop ro.product.device
-adb -d shell getprop ro.product.model
-adb -d shell getprop ro.build.display.id
-adb -d shell getprop ro.build.version.release
-adb -d shell getprop ro.boot.flash.locked
-adb -d shell getprop ro.boot.slot_suffix
-adb -d shell getprop ro.boot.verifiedbootstate
-adb -d shell cat /proc/partitions
-```
-
-When the user has separately placed the phone in its bootloader, read:
-
-```sh
-fastboot getvar product
-fastboot getvar unlocked
-fastboot getvar current-slot
-fastboot getvar slot-unbootable:a
-fastboot getvar slot-unbootable:b
-fastboot getvar partition-size:boot_a
-fastboot getvar partition-size:boot_b
-fastboot getvar partition-size:userdata
-```
-
-Verify the actual fajita variant, backup/restore plan, bootloader eligibility,
-image sizes/checksums, and the OxygenOS 11 and consistent A/B firmware
-prerequisites in upstream's device notes. Do not substitute an enchilada image.
-Unlocking, firmware updates, recovery sideloads and `copy-partitions` payloads
-must be covered by the user's installation authorization. Honor authorization
-already given for the full workflow; do not request it again for each command.
-An installation guide or a generated script alone does not grant authorization.
-
-After verifying those facts, the completed image build, and all 28 copied
-firmware pairs, this mainline-only bootstrap sequence completed on 2026-10-14:
-
-```sh
-fastboot erase dtbo_a
-fastboot erase dtbo_b
-fastboot --slot=all flash boot result-phone-bootstrap/boot.img
-fastboot flash userdata result-phone-bootstrap/system.img
-```
-
-Both boot-slot writes and all six automatically generated sparse userdata
-transfers returned OKAY. The installed bootstrap artifacts were:
-
-| Image | Bytes | SHA-256 |
-| --- | --- | --- |
-| `boot.img` | 36,892,672 | `2165a09827d62f64fcfac48a855937771f9bffb28a7c6e2f7f29bb91b62ec256` |
-| `system.img` | 5,161,934,848 | `e825c5e182b1969a1ed801576d9a7908f36cd682b104e939f1e5cd12af7f18ba` |
-
-Review each exact device-writing command against the authorized scope before
-executing it. Flashing `userdata` replaces Android user data with the rootfs; the
-image resizes that filesystem within its existing partition on first boot.
-Upstream boot-control also marks successful A/B boots in device metadata.
-Do not run a flashing script, reformat/erase userdata redundantly, modify the
-GPT layout, or sideload a partition-writing ZIP outside the authorized scope.
-The first NixOS boot and key-only SSH access succeeded after this installation.
-
-### USB bootstrap and ordinary Blix deployment
-
-`bootstrap.nix` enables USB networking in stage-1 and a NetworkManager manual
-profile on the observed phone interface `usb0` in stage-2. It explicitly marks
-`usb0` as managed, overriding NetworkManager's default udev rule that ignores
-USB gadget interfaces. Verify the active profile: NetworkManager has also been
-observed retaining the stage-1 `/16` address as an external connection. If that
-happens, activate the existing `blix-phone-usb-bootstrap` profile with
-`nmcli connection up blix-phone-usb-bootstrap`. The intended stage-2 address is
-`172.16.42.1/24`, with the computer at `172.16.42.2` as its temporary gateway.
-Public DNS is queried through the computer's NAT. The route/DNS priorities let
-ordinary Wi-Fi take precedence. Stage-1 SSH remains disabled because upstream
-would otherwise allow unauthenticated root access.
-
-The initial physical tests still found severe USB receive errors with the
-pinned 6.4.0 kernel, including after temporary CDC Ethernet and full-speed
-trials. Wi-Fi connected successfully and provides an independent installation
-path. The folding Bluetooth keyboard and its pointer were paired, trusted and
-registered by the kernel. The accelerated OXWM desktop has since been observed,
-but the USB packet errors remain unresolved. Prefer a freshly verified Wi-Fi
-connection for bulk transfers.
-
-The temporary stage-2 SSH server listens on IPv4 port 22,
-permits keys for `root` and `przvl`, and disables password/keyboard-interactive
-authentication. The firewall opens port 22 only on `usb0` and `wlan0`, without
-opening it globally. The Wi-Fi listener does not depend on
-a particular DHCP address, and the flake stores no Wi-Fi credentials.
-`bootstrap.pub` contains the existing local
-ED25519 public key with fingerprint
-`SHA256:Y/8PcF46sChrXneDtAzL7aj44MCOPy13Rlv/Hxi2FsA`; no private key is needed
-on the phone. Confirm that the corresponding private key is available on the
-computer before installing the image. There is no preset login password.
-
-After an approved installation and boot, identify the **new, observed** USB
-network interface on the T490 with `ip -brief link`. Then create a reversible,
-temporary NetworkManager connection; replace the interface placeholder:
-
-```sh
-PHONE_USB_IFACE='<observed USB network interface>'
-nmcli connection add save no type ethernet ifname "$PHONE_USB_IFACE" con-name blix-phone-bootstrap \
-  ipv4.method shared ipv4.addresses 172.16.42.2/24 ipv4.never-default yes \
-  ipv6.method disabled connection.autoconnect no
-nmcli connection up blix-phone-bootstrap
-ssh root@172.16.42.1
-```
-
-NetworkManager's shared mode supplies NAT to the computer's existing uplink.
-`save no` keeps this task connection in memory.
-Confirm the USB address and Internet access before a rebuild; if the expected
-phone interface differs, correct `bootstrap.nix` and rebuild the image before
-installation. There is no permanent forwarding/firewall change to the T490 or
-zen configuration. Delete the host connection afterward with
-`nmcli connection delete blix-phone-bootstrap`.
-
-On the phone, set `przvl`'s local password with `passwd przvl`, then pair/trust
-the Bluetooth keyboard and touchpad with
-`bluetoothctl`. Wi-Fi can be configured with NetworkManager's interactive
-`nmcli --ask device wifi connect '<SSID>'`; keep credentials out of the flake.
-Observe the phone's assigned address with `ip -brief address show wlan0`, then
-verify a second connection from the computer with
-`ssh root@<observed-phone-Wi-Fi-address>` before relying on Wi-Fi access.
-Recheck the address after each reboot; it has changed between observed boots.
-Verify the established SSH host key when reconnecting at a new address.
-On a network that publishes DHCP hostnames, `getent ahostsv4 phone` can help
-discover the new address. Router DNS can lag a DHCP change; confirm the current
-address and established SSH host key rather than relying on an old DNS answer.
-From the initial root SSH session, clone the repository as `przvl`:
-
-```sh
-sudo -u przvl git clone https://github.com/blakepiper/blix.git /home/przvl/blix
-```
-
-The phone keeps GitHub HTTPS URLs unchanged, so pulls work without copying a
-private SSH key to the device. Workstations retain their usual GitHub SSH
-rewrite. Configure credentials on the phone separately if authenticated pushes
-are needed.
-
-After evaluating/building on the phone, stage the system for the next boot:
-
-```sh
-cd /home/przvl/blix
-sudo nixos-rebuild boot --flake .#phone
-sudo reboot
-```
-
-If the update also changes the kernel, initrd, device firmware or boot
-parameters, install the reviewed matching boot image **before that reboot** as
-described below. Staging and rebooting avoids the live Qualcomm service restart
-that left the pinned kernel's Wi-Fi unavailable during the first activation.
-
-The full phone host always logs into `przvl` and runs `startx` on local tty1.
-SSH shells, other virtual terminals and terminal windows do not start X.
-`hosts/phone/display.nix` selects the observed DSI-1 panel in landscape mode;
-it uses 192 DPI (twice the initial 96 DPI) and the local
-`~/Pictures/forest.jpg` wallpaper. Supply that image separately on the
-phone; personal pictures are not embedded in the flake. Ghostty uses a phone-only
-12 pt font. At 192 DPI the previous 22 pt setting left only a 66×12 terminal
-grid, which squeezed the desktop IDE layout. The phone-only module
-`home/przvl/phone/terminal-editor.nix` derives a separate Neovim configuration
-from the shared source: a 22-column explorer, one bottom terminal, wrapped
-text, compact status/picker UI and a bottom command line. The startup panes
-are omitted when the terminal has fewer than 100 columns or 22 rows,
-respectively, and hidden if the window shrinks below those sizes. Space e and
-Ctrl-/ still toggle the explorer and terminal.
-Neovim continues to use the terminal's actual dimensions. Shared Neovim files,
-the workstation IDE layout and Zen/T490 font sizes stay unchanged.
-`hosts/phone/input.nix` matches the Bluetooth keyboard to swap only its left
-Alt/Option and Super keys, and aligns the Synaptics touchscreen with the panel.
-The keyboard's left Alt/Option therefore operates the usual Blix Super bindings.
-Its upper-left backtick/tilde key sends Escape without Fn; Shift still sends
-tilde. The custom `blix_phone` XKB layout is selected only for this Bluetooth
-keyboard, leaving the default layout and other hosts unchanged.
-The phone's automatic `startx` command passes `-xkbdir /etc/X11/xkb` explicitly:
-its server arguments bypass NixOS's `xserverrc`, including that layout path.
-Its touch surface identifies as a wheel mouse rather than a multitouch
-touchpad. The phone's Firefox profile maps horizontal wheel events to browser
-back/forward navigation, with the horizontal direction reversed for this keyboard;
-two-finger vertical scrolling keeps scrolling pages.
-Relaunch Firefox after applying a changed profile preference.
-These choices are phone-specific; Zen and T490 retain their manual login/session,
-modifier mappings and display settings. Verify Bluetooth reconnect, brightness,
-charging, audio routing/volume, locking and suspend/resume after the reboot.
-
-Before removing the `./bootstrap.nix` import from `hosts/phone/default.nix`, set
-normal local credentials and verify a replacement management connection in a
-second session. Remove the temporary NetworkManager profile from the running
-phone when safe; removing its declarative definition alone does not disconnect
-an already active connection. The bootstrap system/image can then be retired.
-
-### Kernel and boot-image updates
-
-Mobile NixOS's fajita bootloader cannot switch to a generation's kernel through
-kexec. Its flashed stage-1 selects the NixOS userspace generation from the
-rootfs, but `nixos-rebuild boot` does not install a new `boot.img`. Userspace
-changes can use the staged boot/reboot commands above while the installed
-kernel, initrd, device firmware and boot parameters remain compatible.
-
-For a kernel, stage-1, device-tree or boot-parameter change, build
-`packages.aarch64-linux.phone-boot-image`, review its relation to the selected
-system generation and the known working image, then install the exact
-boot-partition update only within the user's authorized scope. Keep a known
-working boot image and rootfs
-generation for recovery. Do not reflash `system.img` during routine updates:
-that would overwrite the phone's persistent rootfs and user state.
 
 ## Updating inputs and Nix
 
@@ -1109,8 +489,6 @@ integration script while the terminal executable stays cached.
 The wrapper preserves automatic shell integration and supplies `xdg-open` for
 links; Firefox is also exported as the session's browser.
 Neofetch uses its built-in NixOS logo.
-The OXWM overlay pins upstream OXWM 0.13.0 and applies the Blix keyboard, monitor,
-bar and tiling patches in `packaging/oxwm/`.
 `packaging/neofetch/` retains the original Neofetch package with its NixOS fixes.
 Its settings and ASCII layout are local assets under `home/przvl/config/neofetch/`.
 
@@ -1124,14 +502,11 @@ edits, including presentation preferences in generated files. Use the full check
 below for configuration logic, system behavior, or uncertain wider impact; see
 `AGENTS.md` for the scope rules.
 
-`nix flake check` evaluates laptop, desktop and ARM phone profile fixtures,
-including a phone that replaces the default system and user environment while
-retaining phone power policy and shared identity. It checks generated user
+`nix flake check` evaluates laptop and desktop fixtures. It checks generated user
 configuration and overrides, compiles keyboard mappings, and runs display
-hotplug regression checks. The ARM evaluation runs even on an x86 machine.
+hotplug regression checks.
 
-When intentionally changing the phone environment, update its fixture settings
-and expectations in `tests/`, including `machine-profiles.nix` and
+When changing a profile, update the relevant tests, including `machine-profiles.nix` and
 `session-settings.nix`. Keep the shared-foundation and environment-replacement
 checks in `environment-composition.nix`.
 
@@ -1146,17 +521,6 @@ nix eval .#nixosConfigurations.t490.config.system.build.toplevel.drvPath --raw
 nix build .#nixosConfigurations.zen.config.system.build.toplevel --no-link
 nix build .#nixosConfigurations.t490.config.system.build.toplevel --no-link
 ```
-
-With an ARM machine or an aarch64 builder configured, realize the full synthetic
-phone system to check the desktop and package closure:
-
-```sh
-nix build .#checks.aarch64-linux.phone-system --no-link
-```
-
-Evaluation does not require an ARM builder. Native ARM builds do; an x86
-machine needs a remote ARM builder or configured emulation. Building this
-fixture checks userspace composition and does not establish fajita boot support.
 
 After reinstalling a host, copy its newly generated hardware configuration into
 `hosts/<hostname>/hardware-configuration.nix` before building or activating the

@@ -9,9 +9,7 @@ import tempfile
 import time
 
 
-helper, config = sys.argv[1:]
-lua = Path(config).read_text()
-assert lua.index('format = "Vol {}"') < lua.index('blix-monitor-brightness {}') < lua.index('format = "Ram:')
+helper = sys.argv[1]
 
 
 def wait_for(predicate):

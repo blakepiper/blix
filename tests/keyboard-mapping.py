@@ -1,4 +1,4 @@
-"""Compile workstation and phone maps and check their actual modifier symbols."""
+"""Compile workstation maps and check their actual modifier symbols."""
 import json
 from pathlib import Path
 import re
@@ -61,30 +61,4 @@ for suffix, alt_scan, win_scan in (("L", "700e2", "700e3"), ("R", "700e6", "700e
     check_key(builtin, keycode_names[mapping["KEYBOARD_KEY_" + win_scan]], "Alt_" + suffix)
 print("PASS built-in Win stays Super; mechanical Cmd maps to Super")
 
-phone = json.loads(Path(sys.argv[2]).read_text())
-phone_rules = [rule for rule in phone["inputClassSections"] if "altwin:swap_lalt_lwin" in rule]
-assert len(phone_rules) == 1, "Phone swap must belong to one device rule"
-phone_rule = phone_rules[0]
-assert re.search(r'MatchProduct\s+"Bluetooth Keyboard"', phone_rule)
-assert re.search(r'MatchIsKeyboard\s+"on"', phone_rule)
-assert "altwin:swap_lalt_lwin" not in phone["options"]
-phone_layout = re.search(r'Option\s+"XkbLayout"\s+"([^"]+)"', phone_rule).group(1)
-phone_options = re.search(r'Option\s+"XkbOptions"\s+"([^"]+)"', phone_rule).group(1)
-with tempfile.TemporaryDirectory() as directory:
-    symbols = Path(directory) / "symbols"
-    symbols.mkdir()
-    for name, text in phone["symbols"].items():
-        (symbols / name).write_text(text)
-    phone_keys = compile_keymap(phone_layout, phone_options, phone, directory)
-phone_default = compile_keymap(phone["layout"], phone["options"], phone)
-for keymap in (builtin, phone_default):
-    check_key(keymap, "TLDE", "grave")
-check_key(phone_keys, "TLDE", "Escape")
-check_key(phone_keys, "ESC", "Escape")
-check_key(phone_keys, "AD01", "q")
-check_key(phone_keys, "LALT", "Super_L")
-check_key(phone_keys, "LWIN", "Alt_L")
-check_key(phone_keys, "RALT", "Alt_R")
-check_key(phone_keys, "RWIN", "Super_R")
-print("PASS phone Bluetooth left Alt is Super; right modifiers stay unchanged")
-print("PASS phone Bluetooth grave is Escape; other keyboards retain grave")
+check_key(builtin, "TLDE", "grave")

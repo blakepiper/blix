@@ -12,8 +12,6 @@ let
     let
       cfg = host.config;
       home = cfg.home-manager.users.przvl;
-      packages = map lib.getName home.home.packages;
-      init = home.home.file.".xinitrc".text;
       neofetch = home.xdg.configFile."neofetch/config.conf".text;
     in
     builtins.seq cfg.system.build.toplevel.drvPath {
@@ -41,14 +39,10 @@ let
       );
       efiVariables = cfg.boot.loader.efi.canTouchEfiVariables;
       systemdBoot = cfg.boot.loader.systemd-boot.enable;
-      oxwm = cfg.services.xserver.windowManager.oxwm.enable;
-      settingsLauncher = lib.hasInfix ''text = "  󰒓  "''
-        home.home.file.".config/oxwm/config.lua".text;
-      batteryHelper = builtins.elem "oxwm-battery" packages;
-      brightnessHelper = builtins.elem "blix-brightness" packages;
-      batteryProbe = lib.hasInfix "for battery in" init;
-      xinitShebang = lib.hasPrefix "#!/nix/store/" init;
-      backlightBindings = lib.hasInfix "export BLIX_HAS_BACKLIGHT=1" init;
+      picker = cfg.services.displayManager.sddm.enable && cfg.services.desktopManager.plasma6.enable
+        && !cfg.services.displayManager.autoLogin.enable && !cfg.services.xserver.displayManager.startx.enable
+        && home.xdg.configFile ? "i3/config" && !(home.home.file ? ".xinitrc");
+      backlightBindings = lib.hasInfix "XF86MonBrightness" home.xdg.configFile."hypr/hyprland.lua".text;
       batteryReporting = lib.hasInfix ''info "Battery" battery'' neofetch;
       hyprland = cfg.programs.hyprland.enable;
       xresources = home.xresources.properties;
@@ -80,78 +74,34 @@ let
       services.libinput.touchpad.naturalScrolling = false;
     }
   ]);
-  phoneHost = fixture {
-    profile = ../profiles/phone.nix;
-    system = "aarch64-linux";
-  };
-  phone = inspect phoneHost;
-  phoneOverrides = inspect (fixture {
-    profile = ../profiles/phone.nix;
-    system = "aarch64-linux";
-    modules = [ {
-      blix.machine.hasBluetooth = false;
-      blix.machine.hasTouchpad = true;
-      home-manager.users.przvl.blix.display = {
-        primaryRotation = "left";
-        dpi = 192;
-        blankAfterSeconds = 120;
-      };
-    } ];
-  });
-  phoneWithoutBoot = (fixture {
-    profile = ../profiles/phone.nix;
-    system = "aarch64-linux";
-    bootloader = false;
-  }).config;
 in
 assert laptop.type == "laptop" && laptop.layout == "mirror";
 assert laptop.hasBattery && laptop.hasBacklight && laptop.hasTouchpad && laptop.hasLid;
 assert laptop.hasBluetooth && laptop.bluetooth && laptop.bluetoothManager && laptop.bluetoothApplet;
-assert laptop.batteryHelper && laptop.brightnessHelper && laptop.batteryProbe;
 assert laptop.backlightBindings && laptop.batteryReporting;
 assert laptop.lid.HandleLidSwitch == "suspend" && laptop.lid.HandleLidSwitchDocked == "ignore";
 assert laptop.lid.HandleLidSwitchExternalPower == "suspend";
 assert laptop.suspendPolicy && laptop.suspendLauncher != null;
 assert desktop.suspendPolicy && desktop.suspendLauncher != null;
-assert phone.suspendPolicy == null && phone.suspendLauncher == null;
 assert desktop.type == "desktop" && desktop.layout == "extend";
-assert laptop.touchpadScrolling && desktop.touchpadScrolling && phone.touchpadScrolling;
+assert laptop.touchpadScrolling && desktop.touchpadScrolling;
 assert !desktop.hasBattery && !desktop.hasBacklight && !desktop.hasTouchpad && !desktop.hasLid;
 assert !desktop.bluetooth && !desktop.bluetoothManager && !desktop.bluetoothApplet;
-assert !desktop.batteryHelper && !desktop.brightnessHelper && !desktop.batteryProbe;
 assert !desktop.backlightBindings && !desktop.batteryReporting;
 assert desktop.lid.HandleLidSwitch == "ignore";
-assert overrides.batteryHelper && overrides.brightnessHelper && overrides.batteryReporting;
+assert overrides.batteryReporting;
 assert overrides.layout == "mirror" && overrides.lid.HandleLidSwitch == "suspend";
 assert overrides.bluetooth && !overrides.efiVariables;
-assert !laptopOverrides.batteryHelper && !laptopOverrides.brightnessHelper;
 assert !laptopOverrides.batteryReporting && !laptopOverrides.touchpadScrolling;
 assert laptopOverrides.lid.HandleLidSwitch == "ignore";
 assert !laptopOverrides.bluetooth && !laptopOverrides.bluetoothManager && !laptopOverrides.bluetoothApplet;
 assert laptop.systemdBoot && desktop.systemdBoot && laptop.efiVariables && desktop.efiVariables;
 assert laptop.autologinUser == null && desktop.autologinUser == null;
-assert lib.all (profile: !profile.settingsLauncher) [ laptop desktop overrides laptopOverrides ];
-assert phone.settingsLauncher && phoneOverrides.settingsLauncher;
-assert phone.type == "phone" && phone.architecture == "aarch64-linux";
-assert phone.hasBattery && phone.hasBacklight && phone.hasBluetooth && phone.bluetooth;
-assert !phone.hasLid && !phone.hasTouchpad && phone.lid.HandleLidSwitch == "ignore";
-assert phone.lid.HandlePowerKey == "lock" && phone.layout == "extend";
-assert phone.lid.IdleAction == "ignore";
-assert phone.batteryHelper && phone.brightnessHelper && phone.batteryProbe && phone.batteryReporting;
-assert phone.blankAfterSeconds == 0 && phone.primaryRotation == "normal" && phone.dpi == null;
-assert phoneHost.config.services.upower.criticalPowerAction == "PowerOff";
-assert phoneHost.config.zramSwap.enable && phoneHost.config.nix.settings.max-jobs == 1;
-assert !phoneWithoutBoot.boot.loader.systemd-boot.enable;
-assert !phoneWithoutBoot.boot.loader.efi.canTouchEfiVariables;
-assert !phoneOverrides.bluetooth && phoneOverrides.touchpadScrolling;
-assert !phoneOverrides.bluetoothManager && !phoneOverrides.bluetoothApplet;
-assert phoneOverrides.primaryRotation == "left" && phoneOverrides.blankAfterSeconds == 120;
-assert phoneOverrides.xresources."Xft.dpi" == 192 && phoneOverrides.gtkDpi == 192 * 1024;
-assert lib.all (profile: profile.oxwm && (profile.type == "phone" || profile.hyprland) && profile.consistentEnvironment && profile.xinitShebang)
-  [ laptop desktop phone overrides laptopOverrides phoneOverrides ];
+assert lib.all (profile: profile.picker && profile.hyprland && profile.consistentEnvironment)
+  [ laptop desktop overrides laptopOverrides ];
 assert lib.all (profile: profile.mirrorRate == null && profile.bluetoothNoTray
   && profile.bluetoothApplet == profile.bluetoothInSession)
-  [ laptop desktop phone overrides laptopOverrides phoneOverrides ];
+  [ laptop desktop overrides laptopOverrides ];
 pkgs.runCommand "machine-profile-checks" { } ''
   touch "$out"
 ''

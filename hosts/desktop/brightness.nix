@@ -25,22 +25,4 @@ in
     };
     Install.WantedBy = [ "blix-session.target" ];
   };
-  _module.args.oxwmBrightnessBarBlocks = ''
-    table.insert(blocks, oxwm.bar.block.shell({
-      format = "Bri {}",
-      command = "${brightness}/bin/blix-monitor-brightness",
-      interval = 1,
-      color = colors.status.brightness,
-      underline = false,
-      click = {
-        command = "${brightness}/bin/blix-monitor-brightness {}",
-        slider = { label = "Brightness", min = 1, max = 100 },
-      },
-    }))
-    table.insert(blocks, oxwm.bar.block.static({
-      text = "│",
-      color = colors.status.separator,
-      underline = false,
-    }))
-  '';
 }

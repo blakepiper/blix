@@ -1,0 +1,94 @@
+# i3 config file (v4)
+set $mod Mod1
+font pango:JetBrainsMono Nerd Font 10
+floating_modifier $mod
+default_border pixel 2
+client.focused #ffffff #285577 #ffffff #ffffff #ffffff
+focus_follows_mouse no
+workspace_auto_back_and_forth yes
+# Restart the split helper with i3, keeping one instance per display on reload.
+exec_always --no-startup-id @flock@ -n "$XDG_RUNTIME_DIR/autotiling-$DISPLAY.lock" @autotiling-rs@
+
+bindsym $mod+Return exec @alacritty@
+bindsym $mod+space exec @dmenu_run@ -fn "JetBrainsMono Nerd Font:size=10"
+bindsym $mod+Shift+space exec --no-startup-id @session-menu@
+bindsym $mod+d exec @dmenu_run@ -fn "JetBrainsMono Nerd Font:size=10"
+bindsym $mod+b exec @firefox@
+bindsym $mod+f exec @thunar@
+bindsym $mod+s exec --no-startup-id @settings@
+bindsym $mod+v exec --no-startup-id @clipmenu@ -fn "JetBrainsMono Nerd Font:size=10"
+bindsym $mod+l exec --no-startup-id @loginctl@ lock-session
+bindsym $mod+q kill
+bindsym $mod+Shift+q exit
+bindsym $mod+Shift+r restart
+bindsym $mod+Shift+f fullscreen toggle
+bindsym $mod+p floating toggle
+bindsym $mod+t bar mode toggle
+bindsym $mod+Tab workspace back_and_forth
+bindsym $mod+h split h
+bindsym $mod+j split v
+bindsym $mod+e layout toggle split
+bindsym $mod+minus resize shrink width 10 px or 5 ppt
+bindsym $mod+equal resize grow width 10 px or 5 ppt
+bindsym --release $mod+Shift+minus exec --no-startup-id @xdotool@ key --clearmodifiers ctrl+minus
+bindsym --release $mod+Shift+equal exec --no-startup-id @xdotool@ key --clearmodifiers ctrl+equal
+bindsym $mod+Left focus left
+bindsym $mod+Shift+Left move left
+bindsym $mod+Control+Left focus output left
+bindsym $mod+Control+Shift+Left move container to output left
+bindsym $mod+Right focus right
+bindsym $mod+Shift+Right move right
+bindsym $mod+Control+Right focus output right
+bindsym $mod+Control+Shift+Right move container to output right
+bindsym $mod+Up focus up
+bindsym $mod+Shift+Up move up
+bindsym $mod+Control+Up focus output up
+bindsym $mod+Control+Shift+Up move container to output up
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Down move down
+bindsym $mod+Control+Down focus output down
+bindsym $mod+Control+Shift+Down move container to output down
+bindsym $mod+1 workspace number 1
+bindsym $mod+Shift+1 move container to workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+Shift+2 move container to workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+Shift+3 move container to workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+Shift+4 move container to workspace number 4
+bindsym $mod+5 workspace number 5
+bindsym $mod+Shift+5 move container to workspace number 5
+bindsym $mod+6 workspace number 6
+bindsym $mod+Shift+6 move container to workspace number 6
+bindsym $mod+7 workspace number 7
+bindsym $mod+Shift+7 move container to workspace number 7
+bindsym $mod+8 workspace number 8
+bindsym $mod+Shift+8 move container to workspace number 8
+bindsym $mod+9 workspace number 9
+bindsym $mod+Shift+9 move container to workspace number 9
+
+bindsym XF86AudioRaiseVolume exec --no-startup-id @wpctl@ set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
+bindsym XF86AudioLowerVolume exec --no-startup-id @wpctl@ set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindsym XF86AudioMute exec --no-startup-id @wpctl@ set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindsym XF86AudioMicMute exec --no-startup-id @wpctl@ set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+bindsym XF86AudioPlay exec --no-startup-id @playerctl@ play-pause
+bindsym XF86AudioNext exec --no-startup-id @playerctl@ next
+bindsym XF86AudioPrev exec --no-startup-id @playerctl@ previous
+bindsym XF86MonBrightnessUp exec --no-startup-id @brightnessctl@ -c backlight set +5%
+bindsym XF86MonBrightnessDown exec --no-startup-id @brightnessctl@ -c backlight -n set 5%-
+bindsym --release Print exec --no-startup-id @maim@ | @xclip@ -selection clipboard -t image/png
+bindsym --release $mod+Print exec --no-startup-id @maim@ -i $(@xdotool@ getactivewindow) | @xclip@ -selection clipboard -t image/png
+bindsym --release $mod+Shift+s exec --no-startup-id @maim@ -s | @xclip@ -selection clipboard -t image/png
+
+bar {
+    i3bar_command @i3bar@
+    position top
+    status_command @i3status@
+    tray_output none
+    colors {
+        background #15171a
+        statusline #e4e6eb
+        separator #575c65
+        focused_workspace #364b65 #364b65 #ffffff
+    }
+}

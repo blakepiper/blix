@@ -314,8 +314,9 @@ with tempfile.TemporaryDirectory(prefix="blix-video-opacity-") as directory:
         assert display, "Cannot open isolated display"
         root_window = x.XDefaultRootWindow(display)
         with patch.dict(os.environ, env):
+            core.Preferences().update("transparency", True)
             picom_conf = core.prepare_picom_configuration()
-        compositor_process = sp.Popen([picom, "--config", str(picom_conf), "--no-vsync"],
+        compositor_process = sp.Popen([picom, "--backend", "xrender", "--config", str(picom_conf), "--no-vsync"],
                                       stdout=log, stderr=log, env=env)
         processes.append(compositor_process)
         compositor = x.XInternAtom(display, b"_NET_WM_CM_S0", False)
@@ -360,7 +361,7 @@ with tempfile.TemporaryDirectory(prefix="blix-video-opacity-") as directory:
             compositor_process.wait(timeout=10)
             # Match ExecStartPre and read the saved preference.
             configuration = core.prepare_picom_configuration()
-            compositor_process = sp.Popen([picom, "--config", str(configuration), "--no-vsync"],
+            compositor_process = sp.Popen([picom, "--backend", "xrender", "--config", str(configuration), "--no-vsync"],
                                           stdout=log, stderr=log, env=env)
             processes.append(compositor_process)
             wait_for(lambda: x.XGetSelectionOwner(display, compositor), "Picom failed to restart")
@@ -379,7 +380,7 @@ with tempfile.TemporaryDirectory(prefix="blix-video-opacity-") as directory:
             compositor_process.terminate()
             compositor_process.wait(timeout=10)
             picom_conf = core.prepare_picom_configuration()
-            compositor_process = sp.Popen([picom, "--config", str(picom_conf), "--no-vsync"],
+            compositor_process = sp.Popen([picom, "--backend", "xrender", "--config", str(picom_conf), "--no-vsync"],
                                           stdout=log, stderr=log, env=env)
             processes.append(compositor_process)
             wait_for(lambda: x.XGetSelectionOwner(display, compositor) and red() == red(270) == red(490) == 204,

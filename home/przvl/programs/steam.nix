@@ -12,7 +12,4 @@
       ${pkgs.steam-unwrapped}/share/applications/steam.desktop > "$out"
     desktop-file-validate "$out"
   '';
-  _module.args.oxwmExtraKeybindings = ''
-    oxwm.key.bind({ mod }, "G", oxwm.spawn("${osConfig.programs.steam.package}/bin/steam"))
-  '';
 }

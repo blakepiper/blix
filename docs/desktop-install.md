@@ -9,7 +9,7 @@ The installation steps below are for a fresh installation; generate storage
 facts for that target.
 The initial system state version is 26.05; retain it on later upgrades.
 
-The desktop profile supplies the existing X11/OXWM, picom and Home Manager
+The desktop profile supplies SDDM, i3, Hyprland, Plasma and Home Manager
 applications. Steam is the only host-specific application. NVIDIA uses the
 pinned kernel's stable driver, open kernel modules (Ampere is supported), DRM
 modesetting and both 64/32-bit graphics. NVIDIA userspace remains proprietary.
@@ -109,8 +109,8 @@ No driver reload or reboot is needed for this service environment change.
 
 ## First boot and physical checks
 
-Log in as `przvl` on the console and run `startx`. The shared session starts
-OXWM and picom; no display manager or automatic login is added.
+At SDDM, select Minimal X11 (i3), Hyprland or Plasma and sign in as `przvl`.
+Test logout and a second session before testing suspend.
 
 ```bash
 hostname

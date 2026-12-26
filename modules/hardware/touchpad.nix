@@ -1,8 +1,7 @@
 { config, lib, ... }:
 
 {
-  # External USB/Bluetooth touchpads also scroll naturally on desktops and
-  # phones. The capability selects the additional click/tap defaults.
+  # External touchpads also scroll naturally on desktops.
   services.libinput.touchpad = {
     naturalScrolling = lib.mkDefault true;
   } // lib.optionalAttrs config.blix.machine.hasTouchpad {

@@ -10,8 +10,7 @@ let
   controls = cfg:
     let home = cfg.home-manager.users.przvl;
     in home.blix.hardware.hasPowerProfiles
-      && (builtins.fromJSON (builtins.unsafeDiscardStringContext home.xdg.configFile."blix/defaults.json".text)).capabilities.hasPowerProfiles
-      && lib.hasInfix "export BLIX_HAS_POWER_PROFILES=1" home.home.file.".xinitrc".text;
+      && (builtins.fromJSON (builtins.unsafeDiscardStringContext home.xdg.configFile."blix/defaults.json".text)).capabilities.hasPowerProfiles;
   settings = cfg: cfg.services.tlp.settings;
 in
 assert lib.all (cfg: cfg.services.tlp.enable && cfg.services.tlp.pd.enable
@@ -32,7 +31,7 @@ assert (settings t490).START_CHARGE_THRESH_BAT0 == 75 && (settings t490).STOP_CH
 assert (settings zen).STOP_CHARGE_THRESH_BAT0 == 79;
 assert lib.all (suffix: (settings t490).${"WIFI_PWR_ON_" + suffix} == "off") [ "AC" "BAT" ];
 assert lib.all (cfg: !cfg.services.tlp.pd.enable && !cfg.home-manager.users.przvl.blix.hardware.hasPowerProfiles)
-  (map other [ ../profiles/laptop.nix ../profiles/desktop.nix ../profiles/phone.nix ]);
+  (map other [ ../profiles/laptop.nix ../profiles/desktop.nix ]);
 pkgs.runCommand "power-profile-checks" { } ''
   touch "$out"
 ''

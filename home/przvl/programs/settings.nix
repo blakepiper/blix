@@ -41,7 +41,7 @@ in
     };
     lockCommand = "${blixLock}/bin/blix-lock";
     suspendCommand = config.blix.power.suspendCommand or null;
-    shortcutsFile = "${config.home.homeDirectory}/.config/oxwm/config.lua";
+    shortcutsFile = "${config.home.homeDirectory}/.config/i3/config";
   };
 
   systemd.user.targets.blix-session.Unit.Wants = [ "blix-settings-input.service" "blix-nightlight.service" ];

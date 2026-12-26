@@ -1,0 +1,21 @@
+set -euo pipefail
+
+menu() {
+    dmenu -i -fn 'JetBrainsMono Nerd Font:size=10' -p "$1"
+}
+
+confirm() {
+    local answer
+    answer=$(printf 'No\nYes\n' | menu "$1") || return 1
+    [[ $answer == Yes ]]
+}
+
+choice=$(printf '%s\n' Lock Suspend Reboot 'Log Out' 'Monitors Off' 'Power Off' | menu Session) || exit 0
+case $choice in
+    Lock) loginctl lock-session ;;
+    Suspend) exec @suspend@ ;;
+    Reboot) if confirm 'Reboot?'; then systemctl reboot; fi ;;
+    'Log Out') if confirm 'Log out? Unsaved work may be lost.'; then i3-msg exit; fi ;;
+    'Monitors Off') sleep 0.2; xset dpms force off ;;
+    'Power Off') if confirm 'Power off?'; then systemctl poweroff; fi ;;
+esac

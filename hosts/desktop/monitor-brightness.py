@@ -1,4 +1,4 @@
-"""Keep slow DDC transactions out of OXWM's synchronous slider callback."""
+"""Coalesce slow DDC brightness transactions."""
 
 import os
 from pathlib import Path

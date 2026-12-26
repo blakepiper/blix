@@ -32,7 +32,6 @@ in
       Service = {
         Type = "exec";
         ExecStart = "${lockService}";
-        Environment = [ "XSECURELOCK_SAVER=saver_blank" ];
         Restart = "on-failure";
         RestartSec = 1;
       };
@@ -51,7 +50,7 @@ in
           "CM_SELECTIONS=clipboard"
           "CM_MAX_CLIPS=100"
           "CM_OWN_CLIPBOARD=0"
-          "CM_LAUNCHER=rofi"
+          "CM_LAUNCHER=dmenu"
         ];
         UMask = "0077";
       };

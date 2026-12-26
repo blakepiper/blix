@@ -55,4 +55,5 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 hl.on("monitor.added", schedule_monitors)
 hl.on("monitor.removed", schedule_monitors)
 hl.on("hyprland.start", schedule_monitors)
-schedule_monitors()
+-- A reload already has a Wayland socket. Initial setup runs on hyprland.start.
+if os.getenv("WAYLAND_DISPLAY") then schedule_monitors() end

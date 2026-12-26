@@ -6,7 +6,7 @@ in
 {
   options.blix.machine = {
     type = lib.mkOption {
-      type = lib.types.enum [ "laptop" "desktop" "phone" ];
+      type = lib.types.enum [ "laptop" "desktop" ];
       description = "Machine class supplied by the host's inherited profile.";
     };
     hasBattery = lib.mkOption {

@@ -26,7 +26,7 @@ PAGES = [
     ("network", "Networking", "network-wireless-symbolic", "Wi-Fi, Ethernet and saved connections", "wifi wi-fi internet ethernet connection password vpn"),
     ("power", "Power", "battery-symbolic", "Power mode, battery status, display timeout and session controls", "battery charging sleep suspend lock screen off idle performance balanced saver longevity"),
     ("input", "Input", "input-touchpad-symbolic", "Pointing devices and keyboard repeat", "mouse touchpad keyboard tapping scrolling speed repeat"),
-    ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "A quick reference for your OXWM keyboard shortcuts", "key binding super shortcut"),
+    ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "A quick reference for your i3 keyboard shortcuts", "key binding super shortcut"),
     ("about", "About", "computer-symbolic", "Your device and the Blix desktop", "system version cpu processor memory storage kernel"),
 ]
 
@@ -877,7 +877,7 @@ class Window(Gtk.ApplicationWindow):
         def apply():
             if self.demo:
                 self.demo.transparency = enabled
-                self.preferences.update("transparency", None if enabled else False)
+                self.preferences.update("transparency", True if enabled else None)
             else:
                 core.set_transparency(enabled, self.preferences)
         def finished(_, error=False):

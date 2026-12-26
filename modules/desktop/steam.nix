@@ -1,4 +1,4 @@
-# Optional Steam integration and the Proton/OXWM game-focus workaround.
+# Optional Steam integration.
 { lib, pkgs, ... }:
 
 {
@@ -14,11 +14,4 @@
       "steam" "steam-original" "steam-unwrapped" "steam-run"
     ]);
 
-  nixpkgs.overlays = [
-    (final: prev: {
-      oxwm = prev.oxwm.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [ ./oxwm-steam-focus.patch ];
-      });
-    })
-  ];
 }

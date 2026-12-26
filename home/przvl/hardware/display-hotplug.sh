@@ -119,7 +119,7 @@ configure_external_monitor_unlocked() {
   local -a connected=() disconnected=() mode_args=()
   outputs=$(LC_ALL=C xrandr --query 2>/dev/null) || return 0
   if [[ -z $primary_output ]]; then
-    # Discover the phone panel without assuming an unobserved connector name.
+    # Discover the panel without assuming an unobserved connector name.
     primary_output=$(awk '$2 == "connected" { print $1; exit }' <<< "$outputs")
     [[ -n $primary_output ]] || { last_display_state=''; return 0; }
   fi

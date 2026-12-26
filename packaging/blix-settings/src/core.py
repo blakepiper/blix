@@ -170,7 +170,7 @@ def apply_hyprland_nightlight(preferences=None, attempts=20):
 
 
 def transparency_enabled(preferences=None):
-    enabled = (preferences or Preferences()).read().get("transparency", True)
+    enabled = (preferences or Preferences()).read().get("transparency", False)
     if not isinstance(enabled, bool):
         raise SettingsError("The saved window transparency setting is invalid.")
     return enabled
@@ -216,10 +216,10 @@ def set_transparency(enabled, preferences=None):
     prepare_picom_configuration(enabled)
     try:
         # ExecStartPre reads the saved preference when restarting Picom.
-        preferences.update("transparency", None if enabled else False)
+        preferences.update("transparency", True if enabled else None)
         command("systemctl", "--user", "restart", "blix-picom.service")
     except (SettingsError, OSError):
-        preferences.update("transparency", None if previous else False)
+        preferences.update("transparency", True if previous else None)
         prepare_picom_configuration(previous)
         try:
             command("systemctl", "--user", "restart", "blix-picom.service")
@@ -780,62 +780,21 @@ def system_info():
 
 
 def shortcut_reference(path=None):
-    """Read the declarative Lua bindings without evaluating any Lua code."""
-    candidate = Path(path) if path else Path(__file__).with_name("shortcuts.lua")
-    try:
-        source = candidate.read_text()
-    except OSError:
-        source = Path(__file__).with_name("shortcuts.lua").read_text()
-    mod = re.search(r'local mod = "([^"]+)"', source)
-    mod = mod[1] if mod else "Mod4"
-    modifiers = {"Mod4": "Super", "Mod1": "Alt", "Control": "Ctrl", "Shift": "Shift"}
-    actions = {
-        "client.toggle_floating": "Toggle floating", "client.toggle_fullscreen": "Toggle fullscreen",
-        "client.kill": "Close window", "tag.view_previous": "Previous workspace",
-        "tag.view": "Switch workspace", "tag.move_to": "Move window to workspace",
-        "layout.cycle": "Cycle layouts", "quit": "Log out", "spawn_terminal": "Terminal",
-        "set_master_factor": "Adjust layout split", "inc_num_master": "Change master window count",
-    }
-    launchers = {"rofi": "Application launcher", "firefox": "Firefox", "thunar": "File manager",
-                 "blix-settings": "Blix Settings", "blix-lock": "Lock screen", "clipboard-history": "Clipboard history",
-                 "control-menu": "Session controls", "blix-brightness": "Adjust brightness"}
-    special = {"XF86AudioRaiseVolume": "Volume up", "XF86AudioLowerVolume": "Volume down",
-               "XF86AudioMute": "Mute output", "XF86AudioMicMute": "Mute microphone",
-               "XF86AudioPlay": "Play / pause", "XF86AudioNext": "Next track", "XF86AudioPrev": "Previous track",
-               "XF86MonBrightnessUp": "Brightness up", "XF86MonBrightnessDown": "Brightness down"}
+    """Read i3 bindings without running their commands."""
+    candidate = Path(path) if path else Path(__file__).with_name("shortcuts.i3")
+    if not candidate.is_file():
+        candidate = Path(__file__).with_name("shortcuts.i3")
     result = []
-    def append(mods, key, action):
-        prefixes = []
-        for item in mods.split(","):
-            item = item.strip().strip('"')
-            if item:
-                prefixes.append(modifiers.get(mod if item == "mod" else item, item))
-        binding = " + ".join([*prefixes, key])
-        name = re.search(r"oxwm\.([\w.]+)\(", action)
-        name = name[1] if name else ""
-        title = special.get(key, actions.get(name, "Custom action"))
-        launched = re.search(r'oxwm\.spawn\("([^"]+)"\)', action)
-        if launched and key not in special:
-            command_name = Path(launched[1].split()[0]).name.strip("@")
-            title = launchers.get(command_name, command_name.replace("-", " ").title())
-            if command_name == "screenshot-region":
-                title = "Full screenshot" if "--full" in launched[1] else "Window screenshot" if "--window" in launched[1] else "Region screenshot"
-        if name == "layout.set":
-            layout = re.search(r'layout\.set\("([^"]+)"\)', action)
-            title = f"{layout[1].capitalize()} layout" if layout else "Change layout"
-        if name in ("client.focus_stack", "client.move_stack", "monitor.focus", "monitor.tag"):
-            direction = "previous" if "-1" in action else "next"
-            title = {"client.focus_stack": f"Focus {direction} window", "client.move_stack": f"Move window in stack ({direction})",
-                     "monitor.focus": f"Focus {direction} monitor", "monitor.tag": f"Move to {direction} monitor"}[name]
-        result.append((binding, title))
-    for match in re.finditer(r'oxwm\.key\.bind\(\{([^}]*)\}, "([^"]+)", (.+)\)', source):
-        append(*match.groups())
-    numbers = re.search(r"for i = (\d+), (\d+) do\n(.*?)\nend", source, re.S)
-    if numbers:
-        for match in re.finditer(r"oxwm\.key\.bind\(\{([^}]*)\}, tostring\(i\), (.+)\)", numbers[3]):
-            append(match[1], f"{numbers[1]}–{numbers[2]}", match[2])
-    for loop in re.finditer(r"for _, key in ipairs\(\{([^}]*)\}\) do\n(.*?)\nend", source, re.S):
-        keys = " / ".join(re.findall(r'"([^"]+)"', loop[1]))
-        for match in re.finditer(r"oxwm\.key\.bind\(\{([^}]*)\}, key, (.+)\)", loop[2]):
-            append(match[1], keys, match[2])
+    for line in candidate.read_text().splitlines():
+        match = re.match(r"bindsym (?:--release )?(\S+) (.+)", line)
+        if not match:
+            continue
+        key, action = match.groups()
+        key = key.replace("$mod", "Alt").replace("+", " + ")
+        if action.startswith("exec "):
+            command = action.removeprefix("exec ").removeprefix("--no-startup-id ")
+            name = Path(command.split()[0]).name.strip("@")
+            action = {"maim": "Screenshot", "dmenu_run": "Launcher", "loginctl": "Lock screen",
+                      "settings": "Blix Settings", "clipmenu": "Clipboard history"}.get(name, name.replace("-", " ").title())
+        result.append((key, action))
     return result

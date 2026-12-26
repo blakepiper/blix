@@ -8,7 +8,7 @@
     ./appearance.nix
     ./programs
     ./programs/power.nix
-    ./environments/oxwm.nix
+    ./environments/i3.nix
     ./environments/hyprland.nix
   ];
 

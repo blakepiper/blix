@@ -1,4 +1,4 @@
-# OXWM suspend entry point for workstations; not selected by phone.
+# Suspend entry point for i3 and Hyprland.
 { lib, pkgs, ... }:
 let
   suspend = pkgs.writeShellApplication {
@@ -19,6 +19,7 @@ in
     xdg.dataFile."applications/blix-suspend.desktop".text = ''
       [Desktop Entry]
       Type=Application
+      NotShowIn=KDE;
       Name=Suspend
       Comment=Lock the desktop and suspend to memory
       Exec=${suspend}/bin/blix-suspend

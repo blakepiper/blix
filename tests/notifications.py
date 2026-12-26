@@ -63,7 +63,8 @@ try:
         assert bubbles[0].get_attributes().override_redirect, "Notification became a managed window"
         assert bubbles[0].get_geometry().height < 128, "Notification rendered the large device icon"
         assert focus() == original_focus, "Status notification took keyboard focus"
-        time.sleep(1.5)
+        # Include first-use font loading and D-Bus round trips in the 1.6s sample.
+        time.sleep(max(0, started + 1.6 - time.monotonic()))
         assert count("displayed") == 1, "Status notification expired too soon"
         while count("displayed") and time.monotonic() - started < 3:
             time.sleep(.05)
