@@ -47,7 +47,7 @@ The desktop uses:
 - Home Manager creates the user services and scripts for display hotplugging,
   locking, clipboard history, screenshots, brightness, status, and audio.
 - Blix Settings is a native GTK app for display, audio, Bluetooth, networking,
-  power and input controls. Alt+S in i3 or Super+S in Hyprland opens or focuses its window.
+  power and input controls. Alt+S in i3 or Super+S in Hyprland opens or focuses its window. Use Left Alt for both.
 - Firefox is managed with the Blix privacy policies and force-installed uBlock
   Origin, Dark Reader, and Enhancer for YouTube extensions. Its default profile
   includes the captured privacy preferences, vertical tabs, square corners,
@@ -249,12 +249,16 @@ Pointing sticks and tablets retain their existing behavior. `hasTouchpad` enable
 the additional tap and click defaults; scrolling can be overridden with
 `services.libinput.touchpad.naturalScrolling`.
 
-`keyboards/mechanical.nix` matches USB ID `1fc9:e8c7` and swaps Alt/Super for that
-keyboard's Mac-mode Cmd key. Built-in laptop Win keys retain Super. A udev hwdb
-rule remaps only that device's HID modifier scancodes before X11 or Wayland sees
-them, so Cmd works as Super in both sessions without a second Xorg swap. The rule
-applies when the device connects; reconnect it after the first activation. New
-device-specific mappings belong alongside that module.
+Hyprland swaps Left Alt and Left Super with Blarchy’s
+`altwin:swap_lalt_lwin` option on every keyboard. Use Left Alt for the Super
+shortcuts listed below and the left Windows key for ordinary Alt shortcuts.
+Right Alt and Right Super keep their usual roles. i3 still binds Alt directly.
+Plasma keeps its own keyboard settings.
+
+`keyboards/mechanical.nix` normalizes the Mac-mode modifier positions on USB
+keyboard `1fc9:e8c7` before the desktop applies its keymap. The key used for
+Alt in i3 therefore runs Super shortcuts in Hyprland. Reconnect the keyboard
+after the first activation to pick up its udev rule.
 
 Display behavior and its dedicated hotplug service live in
 `home/przvl/hardware/display.nix` and `display-hotplug.sh`. Display facts live in
@@ -295,7 +299,7 @@ A desktop's `display.nix` can be as small as:
 
 ## Blix Settings
 
-Open `blix-settings` from a terminal or launcher, or press Alt+S in i3 or Super+S in Hyprland. The app
+Open `blix-settings` from a terminal or launcher, or press Left Alt+S in either i3 or Hyprland. The app
 detects the desktop at launch. Both sessions use Blarchy’s monochrome layout.
 Hyprland adds glass and reads active shortcuts from the compositor. i3 reads
 its generated bindings. Plasma uses KDE System Settings.

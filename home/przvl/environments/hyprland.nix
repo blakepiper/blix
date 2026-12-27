@@ -300,6 +300,8 @@ in
       },
       dwindle = { force_split = 2, preserve_split = true },
       input = {
+        -- Use the same physical shortcut key as i3 after device normalization.
+        kb_options = "altwin:swap_lalt_lwin",
         natural_scroll = true,
         ${lib.optionalString osConfig.blix.machine.hasTouchpad "touchpad = { natural_scroll = true },"}
         repeat_delay = 250,

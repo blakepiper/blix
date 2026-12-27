@@ -2,7 +2,7 @@
 
 {
   # This keyboard's Mac mode puts Cmd in the Alt position. Remap its USB
-  # scancodes before X11/Wayland so both sessions agree without a global swap.
+  # scancodes before each desktop applies its own shortcut policy.
   services.udev.extraHwdb = ''
     evdev:input:b0003v1FC9pE8C7*
      KEYBOARD_KEY_700e2=leftmeta

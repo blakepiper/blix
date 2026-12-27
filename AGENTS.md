@@ -68,8 +68,9 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   Bluetooth policy. `default.nix` imports session-independent power and Bluetooth
   policy; `x11.nix` composes input policy for the desktop environment.
   `keyboards/mechanical.nix` owns the USB-specific Cmd/Super mapping through
-  udev hwdb for both X11 and Wayland; do not add a second Xorg swap. Modifier
-  swaps must never be applied to every keyboard.
+  udev hwdb for both X11 and Wayland. Keep hardware fixes device-specific.
+  Hyprland alone uses Blarchy’s session-wide `altwin:swap_lalt_lwin` so Left Alt
+  runs Super shortcuts on every keyboard. Keep i3’s direct Alt bindings.
 - `modules/hardware/suspend.nix` enables workstation suspend and is selected by
   laptop/desktop profiles.
   `home/przvl/programs/power.nix` owns the shared workstation suspend launcher

@@ -52,13 +52,25 @@ def check_key(keymap, name, symbol):
 
 builtin = compile_keymap(settings["layout"], settings["options"])
 # Resolve the remapped kernel modifier keycodes through the same XKB map used
-# by Xorg and Hyprland, checking both sides of the physical Alt/Win positions.
+# by Xorg, checking both sides of the physical Alt/Win positions.
 keycode_names = {"leftmeta": "LWIN", "rightmeta": "RWIN", "leftalt": "LALT", "rightalt": "RALT"}
 for suffix, alt_scan, win_scan in (("L", "700e2", "700e3"), ("R", "700e6", "700e7")):
     check_key(builtin, suffix + "WIN", "Super_" + suffix)
     check_key(builtin, suffix + "ALT", "Alt_" + suffix)
     check_key(builtin, keycode_names[mapping["KEYBOARD_KEY_" + alt_scan]], "Super_" + suffix)
     check_key(builtin, keycode_names[mapping["KEYBOARD_KEY_" + win_scan]], "Alt_" + suffix)
-print("PASS built-in Win stays Super; mechanical Cmd maps to Super")
-
+print("PASS X11 built-in Win stays Super and mechanical Cmd maps to Super")
 check_key(builtin, "TLDE", "grave")
+
+# Hyprland runs after hwdb. The same key that invokes i3 shortcuts must
+# invoke Super bindings, even on the USB keyboard with Mac-mode firmware.
+options = re.findall(r'\bkb_options\s*=\s*"([^"]*)"', settings["hyprland"])
+assert options == ["altwin:swap_lalt_lwin"], options
+hyprland = compile_keymap(settings["layout"], options[0])
+check_key(hyprland, "LALT", "Super_L")
+check_key(hyprland, "LWIN", "Alt_L")
+check_key(hyprland, "RALT", "Alt_R")
+check_key(hyprland, "RWIN", "Super_R")
+check_key(hyprland, keycode_names[mapping["KEYBOARD_KEY_700e3"]], "Super_L")
+check_key(hyprland, keycode_names[mapping["KEYBOARD_KEY_700e2"]], "Alt_L")
+print("PASS Hyprland uses Left Alt for Super bindings and leaves right modifiers alone")

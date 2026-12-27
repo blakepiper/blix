@@ -10,6 +10,8 @@ let
   settings = pkgs.writeText "blix-keyboard-settings.json" (builtins.toJSON {
     inherit (cfg) inputClassSections;
     hwdb = host.config.services.udev.extraHwdb;
+    hyprland = builtins.unsafeDiscardStringContext
+      host.config.home-manager.users.przvl.xdg.configFile."hypr/hyprland.lua".text;
     inherit (cfg.xkb) layout model variant options;
   });
 in
