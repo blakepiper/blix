@@ -4,7 +4,18 @@ local previous_outputs = nil
 local source = primary
 local pending = false
 
+local function managed_by_settings()
+  local runtime = os.getenv("XDG_RUNTIME_DIR")
+  local instance = os.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+  if not runtime or not instance then return false end
+  local marker = io.open(runtime .. "/hypr/" .. instance .. "/.desktop-settings-display-managed", "r")
+  if not marker then return false end
+  marker:close()
+  return true
+end
+
 local function apply_monitors()
+  if managed_by_settings() then return end
   local outputs = {}
   for _, monitor in ipairs(hl.get_monitors({ all = true })) do
     table.insert(outputs, monitor.name)
@@ -30,7 +41,7 @@ local function apply_monitors()
     scale = source == primary and "auto" or 1, mirror = "" })
   local selected_source = source
   hl.timer(function()
-    if previous_outputs ~= signature then return end
+    if previous_outputs ~= signature or managed_by_settings() then return end
     for _, name in ipairs(outputs) do
       if name ~= selected_source then
         hl.monitor({ output = name, mode = "preferred", position = "auto",

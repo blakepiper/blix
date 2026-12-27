@@ -53,7 +53,10 @@ assert lib.hasInfix ''touchpad = { natural_scroll = true }'' config;
 assert lib.hasInfix ''hl.bind("SUPER + Return", exec('' config;
 assert lib.hasInfix ''hl.bind("SUPER + T", toggle_compact'' config;
 assert lib.hasInfix "for i = 1, 10 do" config;
+assert lib.hasInfix "watch-hyprland" (builtins.head home.systemd.user.services.blix-hyprland-settings.Service.ExecStart);
 pkgs.runCommand "hyprland-profile-checks" {} ''
+  export XDG_RUNTIME_DIR="$TMPDIR" HYPRLAND_INSTANCE_SIGNATURE=test
+  mkdir -p "$XDG_RUNTIME_DIR/hypr/test"
   ${pkgs.lua}/bin/lua ${./hyprland-monitors.lua} ${monitorPolicy}
   ${pkgs.lua}/bin/luac -p ${pkgs.writeText "hyprland.lua" (builtins.unsafeDiscardStringContext config)}
   touch "$out"

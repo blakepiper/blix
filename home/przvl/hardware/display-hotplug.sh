@@ -14,7 +14,6 @@ read -r -a additional_external_outputs <<< "${BLIX_ADDITIONAL_EXTERNAL_OUTPUTS:-
 mirror_mode=${BLIX_MIRROR_MODE:-1920x1080}
 mirror_rate=${BLIX_MIRROR_RATE:-}
 primary_scale_from=${BLIX_PRIMARY_SCALE_FROM:-}
-wallpaper=${BLIX_WALLPAPER:-}
 once_mode=0
 [[ ${1:-} == --once ]] && once_mode=1
 
@@ -36,6 +35,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 apply_wallpaper() {
+  local custom="${XDG_CONFIG_HOME:-$HOME/.config}/blix/wallpaper.png"
+  local wallpaper="${BLIX_WALLPAPER:-}"
+  if [[ -r $custom ]]; then wallpaper=$custom; fi
   [[ -n $wallpaper && -r $wallpaper ]] || return 0
   command -v feh >/dev/null 2>&1 || return 0
   feh --no-fehbg --bg-fill "$wallpaper" >/dev/null 2>&1 || true

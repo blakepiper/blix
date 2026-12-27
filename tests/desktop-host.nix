@@ -42,7 +42,7 @@ assert h.xdg.configFile ? "i3/config";
 assert h.home.file ? ".config/picom/picom.conf";
 assert h.systemd.user.services.blix-monitor-brightness.Install.WantedBy == [ "blix-session.target" ];
 assert h.systemd.user.services.blix-monitor-brightness.Unit.PartOf == [ "blix-session.target" ];
-assert h.blix.neofetch.showGpu;
+assert h.programs.fastfetch.enable && builtins.elem "gpu" h.programs.fastfetch.settings.modules;
 assert lib.hasInfix "/bin/steam" h.xdg.configFile."i3/config".text;
 pkgs.runCommand "desktop-host-checks" {
   nativeBuildInputs = [ pkgs.python3 ];

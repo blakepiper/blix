@@ -1,5 +1,5 @@
 # Package policy and Home Manager integration are shared by every host.
-{ nixpkgs, home-manager, overlays }:
+{ nixpkgs, home-manager }:
 
 { modules, system ? "x86_64-linux", specialArgs ? { } }:
 nixpkgs.lib.nixosSystem {
@@ -7,7 +7,6 @@ nixpkgs.lib.nixosSystem {
   modules = [
     {
       nixpkgs.hostPlatform = nixpkgs.lib.mkDefault system;
-      nixpkgs.overlays = overlays;
     }
     home-manager.nixosModules.home-manager
   ] ++ modules;

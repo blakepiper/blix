@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 source = Path(sys.argv.pop(1))
 sys.path.insert(0, str(source))
 import core
+import hyprland
 from core import SettingsError
 
 
@@ -93,6 +94,67 @@ class RuntimeTests(unittest.TestCase):
         for intensity in (-1, 101, True, 1.5):
             with self.assertRaises(SettingsError):
                 core.set_nightlight(True, intensity)
+
+    def test_detect_desktop_even_with_xwayland_or_stale_session_variables(self):
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="Hyprland", XDG_SESSION_TYPE="wayland"):
+            self.assertTrue(core.hyprland_session())
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="i3", XDG_SESSION_TYPE="x11",
+                        HYPRLAND_INSTANCE_SIGNATURE="stale", BLIX_HYPRLAND_SESSION="1"):
+            self.assertFalse(core.hyprland_session())
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="KDE", HYPRLAND_INSTANCE_SIGNATURE="stale"):
+            self.assertFalse(core.hyprland_session())
+
+    def test_shortcuts_follow_the_active_compositor(self):
+        self.assertIn(("Alt + s", "Blix Settings"), core.shortcut_reference())
+        bindings = [{"key": "S", "modmask": 64, "description": "Open Blix Settings"},
+                    {"key": "", "keycode": 19, "modmask": 65, "description": "Move to workspace 10"}]
+        with patch.object(hyprland, "hypr_json", return_value=bindings) as query:
+            self.assertEqual(hyprland.shortcut_reference(),
+                             [("Super + S", "Open Blix Settings"), ("Super + Shift + 0", "Move to workspace 10")])
+            query.assert_called_once_with("binds")
+
+    def test_idle_locks_are_per_session(self):
+        preferences = core.Preferences()
+        with patch.object(core, "command") as run:
+            core.save_lock_delay(False, 1800, preferences)
+            run.assert_called_once_with("xset", "s", 1800)
+            core.save_lock_delay(True, 0, preferences)
+            run.assert_called_with("systemctl", "--user", "restart", "blix-hypridle.service")
+            self.assertEqual(core.lock_delay(False), 1800)
+            self.assertEqual(core.lock_delay(True), 0)
+            run.side_effect = [SettingsError("not available"), None]
+            with self.assertRaises(SettingsError):
+                core.save_lock_delay(True, 600, preferences)
+            self.assertEqual(core.lock_delay(True), 0)
+
+    def test_hyprland_uses_native_monitor_and_input_settings(self):
+        preferences = core.Preferences()
+        preferences.update("display", self.plan)
+        preferences.update("keyboard", {"delay": 900, "rate": 3})
+        preferences.update("blank_seconds", 30)
+        monitor = {"id": 0, "name": "DP-3", "width": 2560, "height": 1440, "refreshRate": 144,
+                   "availableModes": ["2560x1440@144.00Hz"], "transform": 0, "scale": 1.25, "x": 0, "y": 0}
+        root = self.root / "runtime"
+        with patch.object(hyprland, "runtime_root", return_value=root), \
+                patch.object(hyprland, "hypr_json", return_value=[monitor]) as query, \
+                patch.object(hyprland, "hypr_change") as change, \
+                patch.object(core, "session_state", side_effect=AssertionError("unexpected xset")), \
+                patch.dict(os.environ, XDG_CURRENT_DESKTOP="Hyprland", XDG_SESSION_TYPE="wayland"):
+            state = hyprland.display_state(False)
+            query.assert_called_once_with("monitors", "all")
+            self.assertEqual(state["outputs"][0]["rate"], "144.00")
+            self.assertTrue(state["outputs"][0]["primary"])
+            hyprland.apply_saved_display()
+            change.assert_not_called()
+            self.assertEqual(core.power_state()["lock_seconds"], 600)
+            with patch.object(hyprland, "keyboard_state", return_value={"delay": 250, "rate": 45}):
+                hyprland.save_keyboard({"delay": 300, "rate": 40})
+                hyprland.apply_session_preferences()
+                self.assertIn("repeat_delay = 300", change.call_args.args[1])
+                hyprland.save_keyboard({}, restore=True)
+                self.assertIn("repeat_delay = 250", change.call_args.args[1])
+        self.assertEqual(preferences.read()["keyboard"]["delay"], 900)
+        self.assertNotIn("hyprland_keyboard", preferences.read())
 
     def test_hyprland_nightlight_updates_running_daemon_without_restarts(self):
         preferences = core.Preferences()
@@ -1131,6 +1193,15 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(calls, ["30%", "55%"])
                 self.assertEqual(self.window.demo.brightness_percent, 55)
 
+    def test_timezone_preview_and_i3_shortcuts(self):
+        self.page("timezone")
+        self.assertTrue(self.window.zone_choice.set_active_id("Asia/Tokyo"))
+        self.window.zone_apply.clicked()
+        self.pump()
+        self.assertEqual(self.window.current_zone.get_text(), "Asia/Tokyo")
+        self.page("shortcuts")
+        self.assertIn(("Alt + s", "Blix Settings"), self.window.last_models["shortcuts"])
+
     def test_every_page_and_search_render(self):
         from ui import PAGES
         for name, *_ in PAGES:
@@ -1150,6 +1221,11 @@ class GuiTests(unittest.TestCase):
             window = Window(self.app, demo=True)
         try:
             self.assertTrue(window.get_style_context().has_class("blix-glass"))
+            self.assertIs(window.backend, hyprland)
+            window.select_page("shortcuts")
+            self.pump(0.3)
+            self.assertIn(("Super + S", "Blix Settings"), window.last_models["shortcuts"])
+            self.assertNotIn(("Alt + s", "Blix Settings"), window.last_models["shortcuts"])
             self.assertEqual(window.stack.get_transition_type(), Gtk.StackTransitionType.CROSSFADE)
             for name, *_ in window.page_definitions:
                 window.select_page(name)
@@ -1311,7 +1387,7 @@ class GuiTests(unittest.TestCase):
                 self.window.resize(width, height)
                 self.pump()
                 self.assertEqual(tuple(self.window.get_size()), (width, height))
-                row = self.window.sidebar.get_row_at_index(1)
+                row = next(row for row in self.window.sidebar.get_children() if row.page_name == "audio")
                 x, y = row.translate_coordinates(self.window, 10, 10)
                 _, root_x, root_y = self.window.get_window().get_origin()
                 subprocess.run(["xdotool", "mousemove", str(root_x + x), str(root_y + y),

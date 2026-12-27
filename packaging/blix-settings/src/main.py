@@ -8,17 +8,23 @@ from core import nightlight_settings, set_nightlight, SettingsError, command, po
 
 def main(gui=True):
     parser = argparse.ArgumentParser(description="Blix desktop settings")
-    parser.add_argument("action", nargs="?", choices=["display-hotplug", "apply-session", "watch-input", "display-preview", "prepare-picom", "apply-hyprland-nightlight", "nightlight", "nightlight-level", "power-mode"])
+    parser.add_argument("action", nargs="?", choices=["watch-hyprland", "lock-delay", "display-hotplug", "apply-session", "watch-input", "display-preview", "prepare-picom", "apply-hyprland-nightlight", "nightlight", "nightlight-level", "power-mode"])
     parser.add_argument("profile", nargs="?", choices=["performance", "balanced", "power-saver"])
     parser.add_argument("--intensity", type=int, help="Night light warmth from 0 (off) to 100")
     parser.add_argument("--demo", action="store_true", help="Preview the interface with simulated devices; changes stay in memory")
-    parser.add_argument("--page", choices=["display", "audio", "network", "bluetooth", "power", "input", "shortcuts", "about"])
+    parser.add_argument("--page", choices=["display", "wallpaper", "timezone", "audio", "network", "bluetooth", "power", "input", "shortcuts", "about"])
     args = parser.parse_args()
     try:
         if gui:
             from ui import Application
             sys.exit(Application(demo=args.demo).run([sys.argv[0]] + ([args.page] if args.page else [])))
-        if args.action == "display-hotplug":
+        if args.action == "watch-hyprland":
+            import hyprland
+            hyprland.watch_session()
+        elif args.action == "lock-delay":
+            from core import lock_delay
+            print(lock_delay())
+        elif args.action == "display-hotplug":
             sys.exit(apply_saved_display())
         elif args.action == "apply-session":
             if os.environ.get("DISPLAY"):
@@ -27,7 +33,10 @@ def main(gui=True):
             if os.environ.get("DISPLAY"):
                 watch_input()
         elif args.action == "display-preview":
-            preview_display(json.loads(sys.stdin.readline()))
+            import core
+            import hyprland
+            backend = hyprland if core.hyprland_session() else core
+            backend.preview_display(json.loads(sys.stdin.readline()))
         elif args.action == "nightlight":
             run_nightlight()
         elif args.action == "nightlight-level":

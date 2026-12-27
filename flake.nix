@@ -11,10 +11,7 @@
 
   outputs = { nixpkgs, home-manager, ... }:
     let
-      overlays = [
-        (import ./overlays/desktop.nix)
-      ];
-      mkHost = import ./lib/mk-host.nix { inherit nixpkgs home-manager overlays; };
+      mkHost = import ./lib/mk-host.nix { inherit nixpkgs home-manager; };
     in
     {
       nixosConfigurations = {
@@ -24,7 +21,7 @@
       };
 
       packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: {
-        codex = (import nixpkgs { inherit system overlays; }).codex;
+        codex = nixpkgs.legacyPackages.${system}.codex;
       });
 
       checks = nixpkgs.lib.genAttrs [ "x86_64-linux" ] (system:

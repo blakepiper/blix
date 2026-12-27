@@ -2,30 +2,33 @@ import array
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
-import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import threading
 import time
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 import core
+import hyprland
 from core import SettingsError
 from demo import Demo, DemoPreferences, DemoRadio
 
 
 PAGES = [
     ("display", "Display", "video-display-symbolic", "Brightness, night light, appearance and monitor arrangement", "screen monitor resolution refresh rotation scale brightness transparency opacity appearance night light nightlight warmth temperature gammastep"),
+    ("wallpaper", "Wallpaper", "preferences-desktop-wallpaper-symbolic", "Choose a background for all displays", "image photo background appearance"),
     ("audio", "Audio", "audio-volume-high-symbolic", "Speakers, headphones and microphones", "sound volume microphone mic input output mute"),
     ("bluetooth", "Bluetooth", "bluetooth-symbolic", "Pair and manage nearby devices", "wireless pair headset headphones keyboard device"),
     ("network", "Networking", "network-wireless-symbolic", "Wi-Fi, Ethernet and saved connections", "wifi wi-fi internet ethernet connection password vpn"),
     ("power", "Power", "battery-symbolic", "Power mode, battery status, display timeout and session controls", "battery charging sleep suspend lock screen off idle performance balanced saver longevity"),
     ("input", "Input", "input-touchpad-symbolic", "Pointing devices and keyboard repeat", "mouse touchpad keyboard tapping scrolling speed repeat"),
+    ("timezone", "Time Zone", "preferences-system-time-symbolic", "Set the local time zone for everyone on this computer", "timezone clock date city region utc"),
     ("shortcuts", "Shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "A quick reference for your i3 keyboard shortcuts", "key binding super shortcut"),
     ("about", "About", "computer-symbolic", "Your device and the Blix desktop", "system version cpu processor memory storage kernel"),
 ]
@@ -196,12 +199,17 @@ class Window(Gtk.ApplicationWindow):
         self.set_default_size(1060, 760)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("preferences-system")
-        self.glass_session = os.environ.get("BLIX_HYPRLAND_SESSION") == "1"
         self.hyprland_session = core.hyprland_session()
+        self.backend = hyprland if self.hyprland_session else core
         self.demo = Demo() if demo else None
+        subtitles = {
+            "display": "Brightness, night light and monitor arrangement",
+            "shortcuts": "Active Hyprland keyboard shortcuts",
+            "power": "Power mode, battery status, automatic lock and session controls",
+        } if self.hyprland_session else {}
         self.page_definitions = [
             (name, title, icon,
-             "Brightness, night light and monitor arrangement" if self.hyprland_session and name == "display" else subtitle,
+             subtitles.get(name, subtitle),
              " ".join(word for word in keywords.split() if word not in ("transparency", "opacity"))
              if self.hyprland_session else keywords)
             for name, title, icon, subtitle, keywords in PAGES
@@ -251,7 +259,7 @@ class Window(Gtk.ApplicationWindow):
         provider = Gtk.CssProvider()
         provider.load_from_path(str(Path(__file__).with_name("style.css")))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        if self.glass_session:
+        if self.hyprland_session:
             # Client background alpha exposes HyprGlass without fading text.
             visual = self.get_screen().get_rgba_visual()
             if visual is not None:
@@ -269,7 +277,7 @@ class Window(Gtk.ApplicationWindow):
                 method(24)
             content.get_style_context().add_class("settings-page")
             content.get_style_context().add_class("page-" + name)
-            if self.glass_session:
+            if self.hyprland_session:
                 header = box(False, 16)
                 header.get_style_context().add_class("page-header")
                 image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
@@ -302,7 +310,7 @@ class Window(Gtk.ApplicationWindow):
             self.pages[name] = body
         self.build_audio()
         self.build_power()
-        self.build_shortcuts()
+        self.build_timezone()
         self.build_about()
         self.show_all()
         self.sidebar.select_row(self.sidebar.get_row_at_index(0))
@@ -330,10 +338,10 @@ class Window(Gtk.ApplicationWindow):
         self.add(shell_scroll)
         main = box(False, 0)
         root.pack_start(main, True, True, 0)
-        sidebar = box(spacing=18)
+        sidebar = box(spacing=10)
         sidebar.set_size_request(220, -1)
         sidebar.get_style_context().add_class("sidebar")
-        if self.glass_session:
+        if self.hyprland_session:
             brand = box(False, 10)
             brand.get_style_context().add_class("brand")
             mark = Gtk.Image.new_from_icon_name("preferences-system-symbolic", Gtk.IconSize.LARGE_TOOLBAR)
@@ -345,7 +353,7 @@ class Window(Gtk.ApplicationWindow):
             brand.pack_start(titles, False, False, 0)
             sidebar.pack_start(brand, False, False, 0)
         self.search = Gtk.SearchEntry(placeholder_text="Find a setting…")
-        self.search.set_margin_top(18)
+        self.search.set_margin_top(4)
         self.search.set_margin_start(12)
         self.search.set_margin_end(12)
         self.search.connect("search-changed", self.search_changed)
@@ -361,6 +369,14 @@ class Window(Gtk.ApplicationWindow):
             content.pack_start(label(title), True, True, 0)
             row.add(content)
             self.sidebar.add(row)
+        def section(row, previous):
+            if previous is None or self.search.get_text().strip():
+                row.set_header(None)
+            elif row.page_name in ("bluetooth", "power"):
+                row.set_header(Gtk.Separator())
+            else:
+                row.set_header(None)
+        self.sidebar.set_header_func(section)
         self.sidebar.connect("row-selected", self.page_selected)
         sidebar.pack_start(self.sidebar, False, False, 0)
         self.search_empty = label("No matching settings.\nTry display, sound or Wi-Fi.", "dim", True)
@@ -374,7 +390,7 @@ class Window(Gtk.ApplicationWindow):
         sidebar.pack_end(footer, False, False, 0)
         main.pack_start(sidebar, False, False, 0)
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE if self.glass_session else Gtk.StackTransitionType.NONE)
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE if self.hyprland_session else Gtk.StackTransitionType.NONE)
         self.stack.set_transition_duration(160)
         main.pack_start(self.stack, True, True, 0)
         self.status = Gtk.Revealer()
@@ -545,6 +561,9 @@ class Window(Gtk.ApplicationWindow):
         if self.page == "audio":
             self.stop_meter()
         self.page = row.page_name
+        if self.page == "wallpaper" and not self.pages["wallpaper"].get_children():
+            self.build_wallpaper()
+            self.pages["wallpaper"].show_all()
         self.stack.set_visible_child_name(self.page)
         self.refresh()
 
@@ -611,7 +630,7 @@ class Window(Gtk.ApplicationWindow):
         parent.pack_start(content, False, False, 0)
 
     def make_switch(self, active=False):
-        if self.glass_session:
+        if self.hyprland_session:
             return AnimatedSwitch(active=active)
         return Gtk.Switch(active=active)
 
@@ -634,9 +653,9 @@ class Window(Gtk.ApplicationWindow):
             if self.demo:
                 function = lambda: self.demo.snapshot(page)
             elif page == "display":
-                function = lambda: core.display_state(self.defaults.get("capabilities", {}).get("hasBacklight", False))
+                function = lambda: self.backend.display_state(self.defaults.get("capabilities", {}).get("hasBacklight", False))
             else:
-                function = core.input_state
+                function = self.backend.input_state
             done = self.update_display if page == "display" else lambda value, _: self.build_devices(page, value)
         elif page == "audio":
             function = lambda: self.demo.snapshot("audio") if self.demo else core.audio_state()
@@ -652,6 +671,15 @@ class Window(Gtk.ApplicationWindow):
         elif page == "power":
             function = (lambda: self.demo.snapshot("power")) if self.demo else core.power_state
             done = lambda value, _: self.update_power(value)
+        elif page == "shortcuts":
+            if self.hyprland_session:
+                function = (lambda: [("Super + S", "Blix Settings"), ("Super + Return", "Open Ghostty")]) if self.demo else hyprland.shortcut_reference
+            else:
+                function = lambda: core.shortcut_reference(None if self.demo else self.defaults.get("shortcutsFile"))
+            done = lambda value, _: self.build_shortcuts(value)
+        elif page == "timezone" and self.timezone_card.get_sensitive():
+            function = self.read_timezone
+            done = lambda value, _: self.update_timezone(*value)
         elif page == "about":
             function = (lambda: self.demo.snapshot("about")) if self.demo else core.system_info
             done = lambda value, _: self.build_about(value)
@@ -706,6 +734,83 @@ class Window(Gtk.ApplicationWindow):
         else:
             self.build_input(value["devices"], value["keyboard"])
 
+    def build_wallpaper(self):
+        body = self.clear("wallpaper")
+        card = self.card(body, "Desktop background")
+        path = core.config_root() / "wallpaper.png"
+        preview = Gtk.Image()
+        preview.set_size_request(-1, 220)
+        preview.get_style_context().add_class("wall-preview")
+        card.pack_start(preview, False, False, 0)
+
+        def show_image(source):
+            if source:
+                def load():
+                    return GdkPixbuf.Pixbuf.new_from_file_at_scale(str(source), 440, 240, True)
+                self.run(load, preview.set_from_pixbuf)
+            else:
+                preview.clear()
+
+        def save(source):
+            image = GdkPixbuf.Pixbuf.new_from_file(source).apply_embedded_orientation()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+                temporary = Path(folder) / "image.png"
+                image.savev(str(temporary), "png", ["compression"], ["2"])
+                temporary.replace(path)
+            if self.hyprland_session:
+                self.command("systemctl", "--user", "restart", "blix-hyprland-wallpaper.service")
+            else:
+                self.command("feh", "--no-fehbg", "--bg-fill", path)
+
+        def apply(source):
+            if self.demo:
+                show_image(source)
+                return
+            card.set_sensitive(False)
+            def finished(_):
+                card.set_sensitive(True)
+                show_image(path)
+            def failed(error):
+                card.set_sensitive(True)
+                self.notify(str(error), True)
+            self.run(lambda: save(source), finished, failed)
+
+        def choose():
+            dialog = Gtk.Dialog(title="Choose wallpaper", transient_for=self, modal=True)
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Apply", Gtk.ResponseType.ACCEPT)
+            dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+            monitor = self.get_display().get_monitor_at_window(self.get_window())
+            area = monitor.get_workarea()
+            dialog.set_default_size(min(760, int(area.width * .85)), min(480, int(area.height * .75)))
+            # Contain the chooser's large minimum size on scaled laptop panels.
+            scroll = Gtk.ScrolledWindow()
+            chooser = Gtk.FileChooserWidget(action=Gtk.FileChooserAction.OPEN)
+            images = Gtk.FileFilter()
+            images.set_name("Images")
+            images.add_pixbuf_formats()
+            chooser.add_filter(images)
+            chooser.set_current_folder(str(Path.home() / "Pictures"))
+            chooser.connect("file-activated", lambda *_: dialog.response(Gtk.ResponseType.ACCEPT))
+            scroll.add(chooser)
+            dialog.get_content_area().pack_start(scroll, True, True, 0)
+            dialog.show_all()
+            try:
+                if dialog.run() == Gtk.ResponseType.ACCEPT:
+                    filename = chooser.get_filename()
+                    if filename and Path(filename).is_file():
+                        self.attempt(lambda: apply(filename))
+            finally:
+                dialog.destroy()
+
+        if not self.demo:
+            current = path if path.is_file() else self.defaults.get("display", {}).get("wallpaper")
+            if current and Path(current).is_file():
+                show_image(current)
+        self.row(card, "Fill all displays", button("Choose image…", choose, True),
+                 "The image is copied and cropped to fill each screen.")
+
     def build_display(self, available):
         body = self.clear("display")
         for child in self.display_footer.get_children():
@@ -742,25 +847,30 @@ class Window(Gtk.ApplicationWindow):
         enabled = [item for item in connected if item["enabled"]]
         current_layout = "mirror" if len(enabled) > 1 and all(
             (item["x"], item["y"]) == (enabled[0]["x"], enabled[0]["y"]) for item in enabled) else "extend"
+        if self.hyprland_session and not self.demo:
+            current_layout = "mirror" if any(item.get("mirror") for item in enabled) else "extend"
         self.display_layout = combo([("extend", "Extend"), ("mirror", "Mirror")], current_layout)
         self.connect_control(self.display_layout, "changed", lambda *_: self.display_changed())
-        self.row(settings, "Layout", self.display_layout, "Mirroring shares a resolution; each display keeps its own refresh rate.")
+        self.row(settings, "Layout", self.display_layout, "Mirror the primary display on other enabled outputs." if self.hyprland_session else "Mirroring shares a resolution; each display keeps its own refresh rate.")
         primary = next((item["name"] for item in connected if item["primary"]), connected[0]["name"])
         self.display_primary = combo([(item["name"], item["name"]) for item in connected], primary)
         self.connect_control(self.display_primary, "changed", lambda *_: self.display_changed())
         self.row(settings, "Primary display", self.display_primary)
-        self.text_size = label("Reading…", "dim")
-        self.row(settings, "Text size", self.text_size)
+        if not self.hyprland_session:
+            self.text_size = label("Reading…", "dim")
+            self.row(settings, "Text size", self.text_size)
         self.display_controls = {}
         for item in connected:
             card = self.card(body, item["name"])
             enabled = self.make_switch(active=item["enabled"])
             self.row(card, "Enabled", enabled)
-            mode = item["mode"] or core.preferred_mode(item)
+            mode = item["mode"] or self.backend.preferred_mode(item)
             resolution = combo([(value, value.replace("x", " × ")) for value in item["modes"]], mode)
             rates = item["modes"][mode]
             rate = combo([(value, f"{value} Hz") for value in rates], item["rate"] or max(rates, key=float))
             rotation = combo([(value, title) for value, title in (("normal", "Normal"), ("left", "Left"), ("right", "Right"), ("inverted", "Upside down"))], item["rotation"])
+            if self.hyprland_session:
+                rotation = combo([(value, value.replace("-", " ").capitalize()) for value in hyprland.ROTATIONS], item["rotation"])
             scales = sorted(set([1.0, 1.25, 1.5, 1.75, 2.0, round(item["scale"], 3)]))
             scale = combo([(str(value), f"{value * 100:g}%") for value in scales], str(round(item["scale"], 3)))
             grid = Gtk.Grid(column_spacing=16, row_spacing=10)
@@ -770,7 +880,8 @@ class Window(Gtk.ApplicationWindow):
                 grid.attach(widget, column + 1, row, 1, 1)
             card.pack_start(grid, False, False, 0)
             positions = box(False, 10)
-            x, y = spin(item["x"], 0, 16384), spin(item["y"], 0, 16384)
+            minimum = -16384 if self.hyprland_session else 0
+            x, y = spin(item["x"], minimum, 16384), spin(item["y"], minimum, 16384)
             positions.pack_start(label("Position", "dim"), True, True, 0)
             axes = box(False, 6)
             for axis, widget in (("X", x), ("Y", y)):
@@ -904,7 +1015,7 @@ class Window(Gtk.ApplicationWindow):
                 "primary": name == self.display_primary.get_active_id(), "mode": controls["mode"].get_active_id(),
                 "rate": controls["rate"].get_active_id(), "rotation": controls["rotation"].get_active_id(),
                 "scale": float(controls["scale"].get_active_id()), "x": controls["x"].get_value_as_int(), "y": controls["y"].get_value_as_int()})
-        return core.validate_display(plan, self.available_outputs)
+        return self.backend.validate_display(plan, self.available_outputs)
 
     def arrange_displays(self):
         x = 0
@@ -912,14 +1023,18 @@ class Window(Gtk.ApplicationWindow):
             controls["x"].set_value(x)
             controls["y"].set_value(0)
             if controls["enabled"].get_active():
-                x += core.mode_size(controls["mode"].get_active_id(), controls["rotation"].get_active_id(), float(controls["scale"].get_active_id()))[0]
+                x += self.backend.mode_size(controls["mode"].get_active_id(), controls["rotation"].get_active_id(), float(controls["scale"].get_active_id()))[0]
         self.display_changed()
 
     def apply_display(self, restore):
         if self.applying_display:
             return
         def start():
-            plan = core.default_display(self.available_outputs, self.defaults.get("display")) if restore else self.display_plan()
+            if restore:
+                plan = None if self.hyprland_session and not self.demo else core.default_display(
+                    self.available_outputs, self.defaults.get("display"))
+            else:
+                plan = self.display_plan()
             self.applying_display = True
             self.display_apply.set_sensitive(False)
             self.display_restore.set_sensitive(False)
@@ -1335,6 +1450,41 @@ class Window(Gtk.ApplicationWindow):
         self.power_mode_status = label("", "dim", True)
         self.power_mode_card.pack_start(self.power_mode_status, False, False, 0)
         self.battery_card = self.card(body, "Battery")
+        card = self.card(body, "Automatic lock")
+        self.lock_delay = combo(core.LOCK_DELAYS.items())
+        self.lock_delay.set_sensitive(False)
+        self.row(card, "Lock after", self.lock_delay, "Never disables idle locking. Suspend still locks the session.")
+        self.saving_lock = False
+        self.connect_control(self.lock_delay, "changed", self.save_lock)
+        if not self.hyprland_session:
+            self.build_screen_timeout(body)
+        session = self.card(body, "Session")
+        controls = box(False, 10)
+        controls.pack_start(button("Lock screen", lambda: self.session_action(False)), False, False, 0)
+        controls.pack_start(button("Suspend…", lambda: self.prompt("Suspend device?", "The screen will lock before suspending.", False,
+                            lambda answer: self.session_action(True) if answer else None)), False, False, 0)
+        session.pack_start(controls, False, False, 0)
+
+    def save_lock(self, widget):
+        seconds = int(widget.get_active_id())
+        self.saving_lock = True
+        self.lock_delay.set_sensitive(False)
+        self.invalidate("power")
+
+        def apply():
+            if self.demo:
+                self.demo.lock_seconds = seconds
+            else:
+                core.save_lock_delay(self.hyprland_session, seconds, self.preferences)
+
+        def finished(error=None):
+            self.saving_lock = False
+            self.notify(str(error) if error else "Automatic lock timer saved.", bool(error))
+            self.refresh()
+
+        self.run(apply, lambda _: finished(), finished)
+
+    def build_screen_timeout(self, body):
         card = self.card(body, "Screen")
         self.blank_minutes = spin(0, 0, 1440)
         self.blank_minutes.set_digits(2)
@@ -1353,17 +1503,18 @@ class Window(Gtk.ApplicationWindow):
                 self.dirty_blank = True
                 self.blank_apply.set_sensitive(True)
         self.connect_control(self.blank_minutes, "value-changed", changed)
-        session = self.card(body, "Session")
-        controls = box(False, 10)
-        controls.pack_start(button("Lock screen", lambda: self.session_action(False)), False, False, 0)
-        controls.pack_start(button("Suspend…", lambda: self.prompt("Suspend device?", "The screen will lock before suspending.", False,
-                            lambda answer: self.session_action(True) if answer else None)), False, False, 0)
-        session.pack_start(controls, False, False, 0)
 
     def update_power(self, state):
         self.update_power_profiles(state.get("power_profiles", {"available": False}))
         self.update_batteries(state["batteries"])
-        if not self.saving_blank:
+        if not self.saving_lock:
+            self.syncing = True
+            try:
+                self.lock_delay.set_active_id(str(state["lock_seconds"]))
+                self.lock_delay.set_sensitive(True)
+            finally:
+                self.syncing = False
+        if not self.hyprland_session and not self.saving_blank:
             self.blank_minutes.set_sensitive(True)
             self.blank_restore.set_sensitive(True)
             if not self.dirty_blank:
@@ -1554,6 +1705,8 @@ class Window(Gtk.ApplicationWindow):
                 self.demo.calls.append(("input", device["key"], values))
                 next(item for item in self.demo.devices if item["key"] == device["key"]).update(values)
             else:
+                if self.hyprland_session:
+                    return hyprland.save_input(device, values, restore, self.preferences)
                 live = next((item for item in core.input_devices() if item["key"] == device["key"]), None)
                 if not live:
                     raise SettingsError("This pointing device was disconnected.")
@@ -1582,6 +1735,8 @@ class Window(Gtk.ApplicationWindow):
         for widget in (self.repeat_delay, self.repeat_rate, self.keyboard_apply, self.keyboard_restore):
             widget.set_sensitive(False)
         def apply():
+            if self.hyprland_session and not self.demo:
+                return hyprland.save_keyboard(value, restore, self.preferences)
             self.command("xset", "r", "rate", value["delay"], value["rate"])
             self.preferences.update("keyboard", None if restore else value)
         def finished(_, error=False):
@@ -1595,22 +1750,94 @@ class Window(Gtk.ApplicationWindow):
             self.refresh()
         self.run(apply, finished, lambda error: finished(error, True))
 
-    def build_shortcuts(self):
-        body = self.pages["shortcuts"]
+    def build_shortcuts(self, values):
+        if self.last_models.get("shortcuts") == values:
+            return
+        self.last_models["shortcuts"] = values
+        query = self.shortcut_search.get_text() if hasattr(self, "shortcut_search") else ""
+        body = self.clear("shortcuts")
         card = self.card(body)
-        search = Gtk.SearchEntry(placeholder_text="Filter shortcuts…")
+        search = self.shortcut_search = Gtk.SearchEntry(placeholder_text="Filter shortcuts…")
         card.pack_start(search, False, False, 0)
-        shortcuts = core.shortcut_reference(None if self.demo else self.defaults.get("shortcutsFile"))
-        shortcuts += [("Ctrl + F", "Search settings (in this app)"), ("F5", "Refresh devices (in this app)"),
-                      ("Escape", "Clear search / close settings")]
+        shortcuts = values + [("Ctrl + F", "Search settings (in this app)"), ("F5", "Refresh devices (in this app)"),
+                              ("Escape", "Clear search / close settings")]
         rows = []
         for key, title in shortcuts:
             content = box(False, 20)
-            content.pack_start(label(title), True, True, 0)
+            content.pack_start(label(title, wrap=True), True, True, 0)
             content.pack_end(label(key, "dim"), False, False, 0)
             card.pack_start(content, False, False, 0)
             rows.append((content, (key + " " + title).lower()))
         search.connect("search-changed", lambda widget: [row.set_visible(widget.get_text().lower() in text) for row, text in rows])
+        body.show_all()
+        search.set_text(query)
+
+    def build_timezone(self):
+        self.zones = []
+        self.timezone_card = self.card(self.pages["timezone"])
+        self.current_zone = label("Loading…")
+        self.row(self.timezone_card, "Current time zone", self.current_zone)
+        self.zone_search = Gtk.SearchEntry(placeholder_text="Search by city or region…")
+        self.zone_search.connect("search-changed", self.filter_zones)
+        self.timezone_card.pack_start(self.zone_search, False, False, 0)
+        self.zone_choice = combo([])
+        self.zone_apply = button("Apply", self.apply_timezone, suggested=True)
+        self.zone_apply.set_sensitive(False)
+        self.zone_choice.connect("changed", self.zone_changed)
+        self.row(self.timezone_card, "New time zone", self.zone_choice)
+        self.zone_apply.set_halign(Gtk.Align.END)
+        self.timezone_card.pack_start(self.zone_apply, False, False, 0)
+
+    def read_timezone(self):
+        if self.demo:
+            return self.demo.timezone, ["America/New_York", "Asia/Tokyo", "Europe/London", "UTC"]
+        current = core.command("timedatectl", "show", "--property=Timezone", "--value").strip()
+        return current, self.zones or core.command("timedatectl", "list-timezones").splitlines()
+
+    def update_timezone(self, current, zones):
+        previous = self.current_zone.get_text()
+        self.current_zone.set_text(current)
+        if not self.zones:
+            self.zones = zones
+            self.filter_zones()
+        elif self.zone_choice.get_active_id() == previous and not self.zone_search.get_text():
+            self.zone_choice.set_active_id(current)
+        self.zone_changed()
+
+    def filter_zones(self, *_):
+        query = self.zone_search.get_text().strip().casefold().replace(" ", "_")
+        matches = [(zone, zone.replace("_", " ")) for zone in self.zones if query in zone.casefold()]
+        update_combo(self.zone_choice, matches, None if query else self.current_zone.get_text())
+        self.zone_choice.set_sensitive(bool(matches))
+        self.zone_changed()
+
+    def zone_changed(self, *_):
+        zone = self.zone_choice.get_active_id()
+        self.zone_apply.set_sensitive(bool(zone and zone != self.current_zone.get_text()))
+
+    def apply_timezone(self):
+        zone = self.zone_choice.get_active_id()
+        if zone not in self.zones:
+            return
+        self.timezone_card.set_sensitive(False)
+        self.invalidate("timezone")
+
+        def apply():
+            if self.demo:
+                self.demo.timezone = zone
+            else:
+                core.command("timedatectl", "set-timezone", zone, timeout=120)
+
+        def finished(error=None):
+            self.timezone_card.set_sensitive(True)
+            if error:
+                self.notify(str(error), True)
+            else:
+                self.update_timezone(zone, self.zones)
+                self.notify(f"Time zone set to {zone}.")
+            self.refresh()
+
+        self.run(apply, lambda _: finished(), finished)
 
     def build_about(self, values=None):
         values = values if values is not None else self.demo.snapshot("about") if self.demo else core.system_info()
@@ -1654,7 +1881,8 @@ class Window(Gtk.ApplicationWindow):
 
 class Application(Gtk.Application):
     def __init__(self, demo=False):
-        super().__init__(application_id="org.blix.Settings.Preview" if demo else "org.blix.Settings",
+        app_id = "org.blix.Settings" + (".Hyprland" if core.hyprland_session() else ".I3")
+        super().__init__(application_id=app_id + (".Preview" if demo else ""),
                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.demo = demo
         self.window = None

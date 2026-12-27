@@ -1,6 +1,6 @@
 """Runtime controls; Nix supplies defaults, services own their device state."""
 import fcntl
-from contextlib import closing
+from contextlib import closing, contextmanager
 import fnmatch
 import hashlib
 import json
@@ -78,6 +78,15 @@ def atomic_json(path, value):
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+@contextmanager
+def lock_file(path, blocking=True):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        flags = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+        fcntl.flock(lock, flags)
+        yield
 
 
 class Preferences:
@@ -177,6 +186,13 @@ def transparency_enabled(preferences=None):
 
 
 def hyprland_session():
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    if os.environ.get("XDG_SESSION_TYPE") == "x11" or "i3" in desktop:
+        return False
+    if "hyprland" in desktop:
+        return True
+    if any(desktop):
+        return False
     return (os.environ.get("BLIX_HYPRLAND_SESSION") == "1"
             or bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")))
 
@@ -310,8 +326,43 @@ def input_state():
     return {"devices": input_devices(), "keyboard": session_state()["keyboard"]}
 
 
+LOCK_DELAYS = {600: "10 minutes", 1800: "30 minutes", 3600: "1 hour", 0: "Never"}
+
+
+def lock_delay(wayland=True, preferences=None):
+    key = "hyprland_lock_seconds" if wayland else "i3_lock_seconds"
+    seconds = (preferences or Preferences()).read().get(key, 600 if wayland else 0)
+    if type(seconds) is not int or seconds not in LOCK_DELAYS:
+        raise SettingsError("The saved automatic lock delay is invalid.")
+    return seconds
+
+
+def save_lock_delay(wayland, seconds, preferences):
+    key = "hyprland_lock_seconds" if wayland else "i3_lock_seconds"
+    if seconds is not None and seconds not in LOCK_DELAYS:
+        raise SettingsError("Choose a valid automatic lock delay.")
+    previous = preferences.read().get(key)
+
+    def apply():
+        if wayland:
+            command("systemctl", "--user", "restart", "blix-hypridle.service")
+        else:
+            command("xset", "s", lock_delay(False, preferences) or "off")
+
+    preferences.update(key, seconds)
+    try:
+        apply()
+    except SettingsError:
+        preferences.update(key, previous)
+        apply()
+        raise
+
+
 def power_state():
-    state = {"batteries": batteries(), "blank_seconds": session_state()["blank_seconds"]}
+    wayland = hyprland_session()
+    state = {"batteries": batteries(), "lock_seconds": lock_delay(wayland)}
+    if not wayland:
+        state["blank_seconds"] = session_state()["blank_seconds"]
     state["power_profiles"] = {"available": False}
     if defaults().get("capabilities", {}).get("hasPowerProfiles", False):
         try:
@@ -681,6 +732,8 @@ def apply_session_preferences():
         if not isinstance(delay, int) or not 0 <= delay <= 65535 or not isinstance(rate, int) or not 1 <= rate <= 1000:
             raise SettingsError("The saved keyboard repeat setting is invalid.")
         command("xset", "r", "rate", delay, rate)
+    if "i3_lock_seconds" in saved:
+        command("xset", "s", lock_delay(False) or "off")
     blank = saved.get("blank_seconds")
     if blank is not None:
         if not isinstance(blank, int) or not 0 <= blank <= 86400:
@@ -776,7 +829,7 @@ def system_info():
             ("Kernel", os.uname().release), ("Processor", cpu[1] if cpu else os.uname().machine),
             ("Memory", f"{int(memory[1]) / 1024 ** 2:.1f} GiB" if memory else "Unknown"),
             ("Storage available", f"{disk.free / 1024 ** 3:.1f} / {disk.total / 1024 ** 3:.1f} GiB"),
-            ("Blix Settings", "0.1.0")]
+            ("Session", "Hyprland" if hyprland_session() else "i3"), ("Blix Settings", "0.1.0")]
 
 
 def shortcut_reference(path=None):

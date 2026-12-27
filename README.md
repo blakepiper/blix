@@ -17,7 +17,7 @@ The Ryzen/NVIDIA `desktop` host inherits the desktop profile and adds Steam,
 systemd's pre-suspend user-session freeze so Xorg can answer NVIDIA's VT switch.
 Physical suspend/resume passed on 2026-10-28: journals confirm S3 entry and
 resume, and the user confirmed successful wake. Desktop enables I2C access
-for the i3 session’s DDC/CI worker and lists its GPU in Neofetch.
+for the i3 session’s DDC/CI worker and lists its GPU in Fastfetch.
 Steam games remain opaque via Picom's `STEAM_GAME` property and `steam_app_`
 class/instance rules, including windowed and unfocused games; eligible fullscreen
 games bypass composition. Zen and Desktop select `modules/desktop/steam.nix`,
@@ -53,9 +53,7 @@ The desktop uses:
   includes the captured privacy preferences, vertical tabs, square corners,
   JetBrains Mono fonts, and dark PDF pages.
 - Neovim uses LazyVim with Tokyo Night and absolute line numbers.
-  `nvimide [project-directory]`
-  adds a left explorer and two stacked terminals on the right, with Neofetch
-  in the second terminal. Plain `nvim` keeps the normal editor layout.
+- Run `fastfetch` for a system summary with the NixOS logo.
 - tmux is installed with its upstream defaults, without a Blix configuration
   or custom layout launcher.
 
@@ -69,8 +67,7 @@ place of Mason downloads, and preserves the writable lazy.nvim lockfile.
 ```text
 flake.nix                         Inputs, host composition, and checks
 flake.lock                        Pinned nixpkgs and Home Manager
-lib/mk-host.nix                   Platform, overlays, and Home Manager wiring
-overlays/desktop.nix              The Neofetch package
+lib/mk-host.nix                   Platform and Home Manager wiring
 
 profiles/
 ├── laptop.nix                    Shared workstation environment and laptop defaults
@@ -133,8 +130,8 @@ home/przvl/
 
 packaging/
 ├── blix-settings/                Native settings app, backends and GTK styling
-├── hyprglass/                    Pinned Hyprland plugin
-└── neofetch/                     Pinned Neofetch and NixOS compatibility fixes
+├── ghostty/                      Shell integration fix
+└── hyprglass/                    Pinned Hyprland plugin
 
 tests/
 ├── default.nix                   Checks for x86_64-linux
@@ -177,7 +174,7 @@ Capabilities are typed NixOS options under `blix.machine` and can be overridden
 in `hosts/<host>/default.nix`. For example, a laptop without a controllable
 panel backlight can set `blix.machine.hasBacklight = false`. The system passes
 battery and backlight capabilities to Home Manager automatically. Desktop
-profiles omit battery widgets, Neofetch battery reporting, and battery/brightness
+profiles omit battery widgets, Fastfetch battery reporting, and battery/brightness
 helpers; brightness bindings are only registered when a backlight is enabled. Battery
 reporting still checks for actual hardware at session startup. Lid behavior
 uses `hasLid`, independently of the profile's name. Bluetooth support enables
@@ -299,8 +296,14 @@ A desktop's `display.nix` can be as small as:
 ## Blix Settings
 
 Open `blix-settings` from a terminal or launcher, or press Alt+S in i3 or Super+S in Hyprland. The app
-uses the existing NetworkManager, BlueZ, PipeWire/PulseAudio and X11 services;
-it also includes a searchable shortcut reference and system information.
+detects the desktop at launch. Both sessions use Blarchy’s monochrome layout.
+Hyprland adds glass and reads active shortcuts from the compositor. i3 reads
+its generated bindings. Plasma uses KDE System Settings.
+
+- Wallpaper saves a shared copy in `~/.config/blix/wallpaper.png` and applies it
+  with feh on i3 or swaybg on Hyprland. The host image is the fallback.
+- Time Zone uses timedated and applies system-wide, including Plasma. New
+  installations start in America/New_York. Rebuilds preserve the selected zone.
 
 - Display controls cover mirror/extend layouts, monitor positions, resolutions,
   each output's advertised refresh rates, rotation, scaling and brightness.
@@ -322,15 +325,17 @@ it also includes a searchable shortcut reference and system information.
   devices. Networking supports Wi-Fi passwords, saved profiles and Ethernet
   status. Advanced Connections opens NetworkManager's editor for VPNs,
   enterprise authentication and detailed connection settings.
-- Power shows battery and charge-limit information, configures display idle
-  time, and offers locking and suspend. Input controls configure pointing-device
+- Power shows battery and charge-limit information and offers locking and suspend.
+  Automatic locking defaults to 10 minutes in Hyprland and off in i3. Each
+  session remembers its own timer. i3 also has a separate screen-off delay.
+  Input controls configure pointing-device
   speed, natural scrolling, touchpad tapping and keyboard repeat.
 
 Nix supplies immutable, capability-based defaults in `~/.config/blix/defaults.json`.
 User choices live separately in `~/.config/blix/settings.json`; Restore Defaults
-removes the corresponding override. Display preferences are reapplied by the
-existing hotplug helper, and saved input preferences return when matching
-devices reconnect. NetworkManager owns Wi-Fi credentials and connection profiles;
+removes the corresponding override. Each session remembers its own display, keyboard and
+pointer preferences. i3 uses XRandR and XInput. Hyprland uses native compositor
+commands and restores choices at login, on reload and when devices reconnect. NetworkManager owns Wi-Fi credentials and connection profiles;
 BlueZ owns pairing records. Neither is copied into the settings file.
 
 `blix-settings --demo` previews the interface with sample devices and in-memory
@@ -411,7 +416,7 @@ The session uses JetBrainsMono Nerd Font and applies glass to its Ghostty
 launcher, Wofi, Blix Settings and the three bar panes. The system information
 tab samples CPU, memory, storage, thermal and available GPU readings while open.
 Laptop hotplug policy lives in `home/przvl/config/hyprland-monitors.lua`.
-The external monitor supplies the mirror source at its native resolution.
+Without a saved layout the external monitor supplies the mirror source at its native resolution.
 Unplugging restores the panel. Desktop keeps compositor defaults.
 
 ## KDE Plasma
@@ -488,9 +493,7 @@ Updating nixpkgs refreshes Ghostty along with the other distribution packages.
 integration script while the terminal executable stays cached.
 The wrapper preserves automatic shell integration and supplies `xdg-open` for
 links; Firefox is also exported as the session's browser.
-Neofetch uses its built-in NixOS logo.
-`packaging/neofetch/` retains the original Neofetch package with its NixOS fixes.
-Its settings and ASCII layout are local assets under `home/przvl/config/neofetch/`.
+Home Manager configures Fastfetch in `home/przvl/programs/fastfetch.nix`.
 
 ## Validation
 

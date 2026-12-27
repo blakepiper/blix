@@ -44,7 +44,15 @@ in
     shortcutsFile = "${config.home.homeDirectory}/.config/i3/config";
   };
 
-  systemd.user.targets.blix-session.Unit.Wants = [ "blix-settings-input.service" "blix-nightlight.service" ];
+  systemd.user.services.blix-polkit = {
+    Unit = {
+      Description = "PolicyKit authentication for Blix Settings";
+      PartOf = [ "blix-session.target" ];
+    };
+    Service.ExecStart = "${pkgs.kdePackages.polkit-kde-agent-1}/libexec/polkit-kde-authentication-agent-1";
+  };
+
+  systemd.user.targets.blix-session.Unit.Wants = [ "blix-polkit.service" "blix-settings-input.service" "blix-nightlight.service" ];
   systemd.user.services.blix-nightlight = {
     Install.WantedBy = [ "blix-session.target" ];
     Unit = {

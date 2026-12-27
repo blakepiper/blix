@@ -69,13 +69,40 @@ let
       inhibit_sleep = 3
     }
   '';
+  idle = pkgs.writeShellApplication {
+    name = "blix-hypridle";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      config="$XDG_RUNTIME_DIR/blix-hypridle.conf"
+      cat ${hypridleConfig} > "$config"
+      delay=$(${blixSettings}/bin/blix-settings-apply lock-delay) || delay=600
+      if (( delay > 0 )); then
+        cat >> "$config" <<EOF
+      listener {
+        timeout = $delay
+        on-timeout = ${pkgs.systemd}/bin/loginctl lock-session
+      }
+      EOF
+      fi
+      exec ${pkgs.hypridle}/bin/hypridle -c "$config"
+    '';
+  };
+  background = pkgs.writeShellApplication {
+    name = "blix-hyprland-background";
+    text = ''
+      image="''${XDG_CONFIG_HOME:-$HOME/.config}/blix/wallpaper.png"
+      if [[ ! -r $image ]]; then image=${lib.escapeShellArg (if wallpaper == null then "" else wallpaper)}; fi
+      [[ -r $image ]] || exit 0
+      exec ${pkgs.swaybg}/bin/swaybg -m fill -i "$image"
+    '';
+  };
   sessionStart = pkgs.writeShellApplication {
     name = "blix-hyprland-session-start";
     runtimeInputs = [ pkgs.dbus pkgs.systemd ];
     text = ''
       dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE BLIX_HYPRLAND_SESSION XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID
       systemctl --user start --no-block blix-hyprsunset.service blix-hypridle.service
-      ${lib.optionalString (wallpaper != null) "systemctl --user start --no-block blix-hyprland-wallpaper.service"}
+      systemctl --user start --no-block blix-hyprland-wallpaper.service blix-hyprland-settings.service blix-polkit.service
     '';
   };
   controlMenu = pkgs.writeShellApplication {
@@ -116,7 +143,7 @@ let
       # shellcheck disable=SC2329
       restore_session() {
         systemctl --user stop blix-hypridle.service >/dev/null 2>&1 || true
-        ${lib.optionalString (wallpaper != null) "systemctl --user stop blix-hyprland-wallpaper.service >/dev/null 2>&1 || true"}
+        systemctl --user stop blix-hyprland-wallpaper.service blix-hyprland-settings.service blix-polkit.service >/dev/null 2>&1 || true
         systemctl --user stop blix-hyprsunset.service >/dev/null 2>&1 || true
         restore_environment
       }
@@ -131,20 +158,27 @@ in
       Unit.Description = "Lock Hyprland before system suspend";
       Service = {
         Type = "exec";
-        ExecStart = "${pkgs.hypridle}/bin/hypridle -c ${hypridleConfig}";
+        ExecStart = lib.getExe idle;
         Restart = "on-failure";
         RestartSec = 1;
       };
     };
-  } // lib.optionalAttrs (wallpaper != null) {
+    blix-hyprland-settings = {
+      Unit.Description = "Restore Hyprland display, input and power preferences";
+      Service = {
+        Type = "exec";
+        ExecStart = "${blixSettings}/bin/blix-settings-apply watch-hyprland";
+        Restart = "on-failure";
+        RestartSec = 1;
+      };
+    };
     blix-hyprland-wallpaper = {
       Unit = {
         Description = "Blix Hyprland wallpaper";
-        ConditionPathExists = wallpaper;
       };
       Service = {
         Type = "exec";
-        ExecStart = "${pkgs.swaybg}/bin/swaybg -m fill -i ${wallpaper}";
+        ExecStart = lib.getExe background;
         Restart = "on-failure";
         RestartSec = 1;
       };
@@ -333,18 +367,18 @@ in
     hl.bind("SUPER + T", toggle_compact, { description = "Toggle bar and window gaps" })
 
     hl.bind("SUPER + Return", exec("${lib.getExe terminal}"), { description = "Open Ghostty" })
-    hl.bind("SUPER + Space", exec(launcher))
-    hl.bind("SUPER + D", exec(launcher))
-    hl.bind("SUPER + SHIFT + Space", exec("${lib.getExe controlMenu}"))
+    hl.bind("SUPER + Space", exec(launcher), { description = "Open launcher" })
+    hl.bind("SUPER + D", exec(launcher), { description = "Open launcher" })
+    hl.bind("SUPER + SHIFT + Space", exec("${lib.getExe controlMenu}"), { description = "Open session menu" })
     hl.bind("SUPER + S", exec("${blixSettings}/bin/blix-settings"),
       { description = "Open Blix Settings" })
     hl.bind("SUPER + F", exec("${pkgs.nautilus}/bin/nautilus --new-window"), { description = "Open Nautilus" })
     hl.bind("SUPER + B", exec("${lib.getExe config.programs.firefox.finalPackage}"), { description = "Open Firefox" })
-    hl.bind("SUPER + SHIFT + B", exec("${lib.getExe config.programs.firefox.finalPackage} --private-window"))
+    hl.bind("SUPER + SHIFT + B", exec("${lib.getExe config.programs.firefox.finalPackage} --private-window"), { description = "Open private Firefox window" })
     hl.bind("SUPER + Y", exec("${pkgs.chromium}/bin/chromium --app=https://www.youtube.com/"), { description = "Open YouTube" })
     hl.bind("SUPER + X", exec("${pkgs.chromium}/bin/chromium --app=https://x.com/"), { description = "Open X" })
     hl.bind("SUPER + C", exec("${pkgs.chromium}/bin/chromium --app=https://chatgpt.com/"), { description = "Open ChatGPT" })
-    hl.bind("SUPER + Q", hl.dsp.window.close())
+    hl.bind("SUPER + Q", hl.dsp.window.close(), { description = "Close window" })
     -- Give an overlapping workspace move priority over the physical Q key.
     local pending_tty
     hl.bind("SUPER + SHIFT + code:24", function()
@@ -360,15 +394,15 @@ in
         hl.exec_cmd("${lib.getExe controlMenu} tty")
       end, { timeout = 180, type = "oneshot" })
     end, { description = "Switch to TTY6" })
-    hl.bind("SUPER + P", hl.dsp.window.float())
-    hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen())
-    hl.bind("SUPER + Tab", hl.dsp.focus({ workspace = "e-1" }))
-    hl.bind("SUPER + V", exec("${lib.getExe clipboard}"))
-    hl.bind("SUPER + N", exec("${lib.getExe nightlight}"))
-    hl.bind("SUPER + L", exec("${lib.getExe controlMenu} lock"))
-    hl.bind("switch:on:Lid Switch", exec("${pkgs.systemd}/bin/loginctl lock-session"))
-    hl.bind("SUPER + SHIFT + S", exec("${lib.getExe screenshot}"))
-    hl.bind("Print", exec("${lib.getExe screenshot} --full"))
+    hl.bind("SUPER + P", hl.dsp.window.float(), { description = "Toggle floating" })
+    hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen(), { description = "Toggle fullscreen" })
+    hl.bind("SUPER + Tab", hl.dsp.focus({ workspace = "e-1" }), { description = "Previous workspace" })
+    hl.bind("SUPER + V", exec("${lib.getExe clipboard}"), { description = "Clipboard history" })
+    hl.bind("SUPER + N", exec("${lib.getExe nightlight}"), { description = "Cycle night light" })
+    hl.bind("SUPER + L", exec("${lib.getExe controlMenu} lock"), { description = "Lock screen" })
+    hl.bind("switch:on:Lid Switch", exec("${pkgs.systemd}/bin/loginctl lock-session"), { description = "Lock screen" })
+    hl.bind("SUPER + SHIFT + S", exec("${lib.getExe screenshot}"), { description = "Capture a region" })
+    hl.bind("Print", exec("${lib.getExe screenshot} --full"), { description = "Capture screen" })
 
     local function tile_focused(axis, first)
       local window = hl.get_active_window()
@@ -414,17 +448,17 @@ in
       { "Up", "y", true }, { "Down", "y", false },
     }) do
       local key, axis, first = table.unpack(binding)
-      hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = key:lower() }))
-      hl.bind("SUPER + SHIFT + " .. key, function() tile_focused(axis, first) end)
+      hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = key:lower() }), { description = "Focus " .. key })
+      hl.bind("SUPER + SHIFT + " .. key, function() tile_focused(axis, first) end, { description = "Tile window " .. key })
     end
     for _, pair in ipairs({ { "Left", "-1" }, { "Right", "+1" } }) do
-      hl.bind("SUPER + CTRL + " .. pair[1], hl.dsp.focus({ monitor = pair[2] }))
-      hl.bind("SUPER + CTRL + SHIFT + " .. pair[1], hl.dsp.window.move({ monitor = pair[2] }))
+      hl.bind("SUPER + CTRL + " .. pair[1], hl.dsp.focus({ monitor = pair[2] }), { description = "Focus monitor " .. pair[1] })
+      hl.bind("SUPER + CTRL + SHIFT + " .. pair[1], hl.dsp.window.move({ monitor = pair[2] }), { description = "Move to monitor " .. pair[1] })
     end
     -- XKB codes 10–19 are the number row (1–9, 0), independent of Shift.
     for i = 1, 10 do
       local key = "code:" .. (9 + i)
-      hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = i }))
+      hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = i }), { description = "Show workspace " .. i })
       hl.bind("SUPER + SHIFT + " .. key, function()
         pending_tty = nil
         hl.dispatch(hl.dsp.window.move({ workspace = i }))
@@ -467,21 +501,21 @@ in
         { description = step > 0 and "Zoom in" or "Zoom out" })
     end
 
-    hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
-    hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
-    hl.bind("XF86AudioRaiseVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true })
-    hl.bind("XF86AudioLowerVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true, locked = true })
-    hl.bind("XF86AudioMute", exec("${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
-    hl.bind("XF86AudioMicMute", exec("${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
-    hl.bind("XF86AudioPlay", exec("${pkgs.playerctl}/bin/playerctl play-pause"), { locked = true })
-    hl.bind("XF86AudioNext", exec("${pkgs.playerctl}/bin/playerctl next"), { locked = true })
-    hl.bind("XF86AudioPrev", exec("${pkgs.playerctl}/bin/playerctl previous"), { locked = true })
+    hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true, description = "Drag window" })
+    hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Resize window" })
+    hl.bind("XF86AudioRaiseVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true, description = "Raise volume" })
+    hl.bind("XF86AudioLowerVolume", exec("${pkgs.wireplumber}/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { repeating = true, locked = true, description = "Lower volume" })
+    hl.bind("XF86AudioMute", exec("${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true, description = "Mute audio" })
+    hl.bind("XF86AudioMicMute", exec("${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true, description = "Mute microphone" })
+    hl.bind("XF86AudioPlay", exec("${pkgs.playerctl}/bin/playerctl play-pause"), { locked = true, description = "Play or pause" })
+    hl.bind("XF86AudioNext", exec("${pkgs.playerctl}/bin/playerctl next"), { locked = true, description = "Next track" })
+    hl.bind("XF86AudioPrev", exec("${pkgs.playerctl}/bin/playerctl previous"), { locked = true, description = "Previous track" })
     ${lib.optionalString config.blix.hardware.hasBacklight ''
-      hl.bind("XF86MonBrightnessUp", exec("${pkgs.brightnessctl}/bin/brightnessctl --class=backlight set 5%+"), { repeating = true, locked = true })
-      hl.bind("XF86MonBrightnessDown", exec("${pkgs.brightnessctl}/bin/brightnessctl --class=backlight set 5%-"), { repeating = true, locked = true })
+      hl.bind("XF86MonBrightnessUp", exec("${pkgs.brightnessctl}/bin/brightnessctl --class=backlight set 5%+"), { repeating = true, locked = true, description = "Increase brightness" })
+      hl.bind("XF86MonBrightnessDown", exec("${pkgs.brightnessctl}/bin/brightnessctl --class=backlight set 5%-"), { repeating = true, locked = true, description = "Decrease brightness" })
     ''}
     ${lib.optionalString osConfig.programs.steam.enable ''
-      hl.bind("SUPER + G", exec("${osConfig.programs.steam.package}/bin/steam"))
+      hl.bind("SUPER + G", exec("${osConfig.programs.steam.package}/bin/steam"), { description = "Open Steam" })
     ''}
     hl.on("hyprland.start", function()
       hl.exec_cmd("${osConfig.programs.hyprland.package}/bin/hyprctl setcursor capitaine-cursors 24")

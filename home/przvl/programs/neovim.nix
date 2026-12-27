@@ -1,22 +1,5 @@
 { pkgs, ... }:
 
-let
-  nvimide = pkgs.writeShellApplication {
-    name = "nvimide";
-    runtimeInputs = [ pkgs.neovim ];
-    text = ''
-      if [[ $# -gt 0 && -d $1 ]]; then
-        cd -- "$1"
-        shift
-      fi
-
-      export NVIM_IDE=1
-      export NVIM_IDE_FETCH=${pkgs.neofetch}/bin/neofetch
-      exec nvim "$@"
-    '';
-  };
-
-in
 {
   # Keep the captured init.lua; generate only the Nix-specific tool adapter.
   home.packages = with pkgs; [
@@ -24,7 +7,6 @@ in
     lua-language-server
     stylua
     shfmt
-    nvimide
   ];
 
   home.file.".config/nvim" = {

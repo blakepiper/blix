@@ -9,7 +9,7 @@
     ./terminal.nix
     ./neovim.nix
     ./tmux.nix
-    ./neofetch.nix
+    ./fastfetch.nix
     ./audio.nix
   ];
 }

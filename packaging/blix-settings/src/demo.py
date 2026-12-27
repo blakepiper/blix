@@ -19,6 +19,9 @@ class DemoPreferences:
 
 
 class Demo:
+    lock_seconds = 0
+    timezone = "America/New_York"
+
     def __init__(self):
         self.calls = []
         self.defaults = {"capabilities": {"hasBacklight": True, "hasBattery": True, "hasBluetooth": True, "hasPowerProfiles": True},
@@ -84,7 +87,7 @@ HDMI-2 connected 1920x1080+1920+0 (normal left inverted right x axis y axis)
                                           "transparency": self.transparency},
             "audio": self.audio, "input": {"devices": self.devices, "keyboard": self.keyboard},
             "power": {"batteries": [{"name": "Battery", "capacity": "82", "status": "Discharging", "charge_limit": "80"}],
-                      "blank_seconds": self.blank_seconds, "power_profiles": {
+                      "lock_seconds": self.lock_seconds, "blank_seconds": self.blank_seconds, "power_profiles": {
                           "available": True, "active": self.power_profile, "profiles": list(POWER_PROFILES)}},
             "about": [("System", "NixOS · Blix desktop"), ("Device", "Preview device"), ("Session", "i3 / X11"),
                       ("Memory", "16 GiB"), ("Blix Settings", "0.1.0")],

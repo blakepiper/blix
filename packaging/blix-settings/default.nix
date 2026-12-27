@@ -1,12 +1,14 @@
 { lib, stdenvNoCC, python3, gtk3, gobject-introspection, wrapGAppsHook3
 , networkmanager, networkmanagerapplet, pulseaudio, xrandr, xinput, xset, xrdb
-, brightnessctl, systemd, gammastep, adwaita-icon-theme, libnotify
+, brightnessctl, feh, systemd, gammastep, adwaita-icon-theme, libnotify
 , hyprland ? null
 }:
 
 let
   python = python3.withPackages (ps: [ ps.pygobject3 ps.pycairo ps.dbus-python ]);
   tools = {
+    timedatectl = "${systemd}/bin/timedatectl";
+    feh = "${feh}/bin/feh";
     xrandr = "${xrandr}/bin/xrandr";
     xinput = "${xinput}/bin/xinput";
     xset = "${xset}/bin/xset";
@@ -67,13 +69,14 @@ stdenvNoCC.mkDerivation {
     Comment=Display, audio, Bluetooth, network, power and input controls
     Exec=$out/bin/blix-settings
     Icon=preferences-system
+    NotShowIn=KDE;
     Categories=Settings;System;
     StartupNotify=true
     EOF
     runHook postInstall
   '';
   meta = {
-    description = "Native settings for the Blix X11 desktop";
+    description = "Native settings for i3 and Hyprland";
     mainProgram = "blix-settings";
     platforms = lib.platforms.linux;
     license = lib.licenses.mit;

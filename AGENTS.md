@@ -23,9 +23,9 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
 ## Repository map
 
 - `flake.nix` declares inputs, host outputs and per-platform checks.
-  `lib/mk-host.nix` supplies the package platform, overlays and Home Manager
+  `lib/mk-host.nix` supplies the package platform and Home Manager
   NixOS module; each host explicitly imports its profile and hardware modules.
-- `overlays/desktop.nix` owns Neofetch packaging. Codex comes from
+- `home/przvl/programs/fastfetch.nix` owns Fastfetch reporting. Codex comes from
   pinned Nixpkgs and is selected in `home/przvl/packages.nix`.
 - `flake.lock` pins all flake inputs.
 - `tests/` checks laptop and desktop defaults, environment replacement,
@@ -55,6 +55,11 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   prefer an external source at its preferred mode; restore the internal panel
   on disconnect. Desktop without a primary connector keeps compositor defaults.
   Hyprland owns no login automation or user target.
+- `packaging/blix-settings/src/core.py` selects the session and owns X11 and
+  shared controls. `hyprland.py` owns native display, input and shortcut queries.
+  Keep display and input choices separate across sessions. A saved Hyprland
+  layout takes precedence over automatic mirroring. Wallpaper and time zone are
+  shared. `modules/common/locale.nix` seeds the zone for timedated on first boot.
 - `modules/desktop/` supplies the optional X11/i3 session, desktop services,
   fonts and system utilities. Profiles select it explicitly.
 - `modules/common/machine.nix` declares typed machine capabilities and passes
@@ -91,7 +96,7 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   telemetry for the Hyprland system-info tab. It samples only while open; vendor
   probes are optional and missing readings stay explicit.
 - `home/przvl/config/` owns the Blix-derived i3, Picom, Neovim,
-  Neofetch, and helper-script configuration.
+  and helper-script configuration.
 - `home/przvl/hardware/` declares typed user capabilities and display options;
   `display.nix` owns the display helper package and hotplug service. The X11
   display environment remains in `home/przvl/x11.nix`. `bluetooth.nix` binds the
@@ -105,7 +110,7 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   The Steam home module also supplies a Games-only desktop-entry override.
   Shared Picom rules keep Steam games opaque and allow eligible fullscreen games
   to bypass composition.
-- `hosts/desktop/gpu.nix` enables Neofetch GPU reporting.
+- `hosts/desktop/gpu.nix` enables Fastfetch GPU reporting.
 - `hosts/<hostname>/home.nix` composes machine-dependent user settings and
   imports `display.nix` for connector, layout, rotation and DPI facts when using X11.
 

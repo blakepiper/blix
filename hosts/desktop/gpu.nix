@@ -1,1 +1,1 @@
-{ blix.neofetch.showGpu = true; }
+{ blix.fastfetch.showGpu = true; }

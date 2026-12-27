@@ -1,4 +1,4 @@
--- Minimal black theme shared by nvim and nvimide.
+-- Minimal black theme.
 -- Preserve the captured background, foreground, cursor and base terminal palette.
 -- Keep chrome grayscale, with terminal-inspired syntax colors and muted
 -- semantic accents for diagnostics, diffs and Git state.

@@ -12,7 +12,6 @@ let
     let
       cfg = host.config;
       home = cfg.home-manager.users.przvl;
-      neofetch = home.xdg.configFile."neofetch/config.conf".text;
     in
     builtins.seq cfg.system.build.toplevel.drvPath {
       inherit (cfg.blix.machine) type hasBattery hasBacklight hasTouchpad hasLid hasBluetooth;
@@ -43,7 +42,7 @@ let
         && !cfg.services.displayManager.autoLogin.enable && !cfg.services.xserver.displayManager.startx.enable
         && home.xdg.configFile ? "i3/config" && !(home.home.file ? ".xinitrc");
       backlightBindings = lib.hasInfix "XF86MonBrightness" home.xdg.configFile."hypr/hyprland.lua".text;
-      batteryReporting = lib.hasInfix ''info "Battery" battery'' neofetch;
+      batteryReporting = home.programs.fastfetch.enable && builtins.elem "battery" home.programs.fastfetch.settings.modules;
       hyprland = cfg.programs.hyprland.enable;
       xresources = home.xresources.properties;
       gtkDpi = home.gtk.gtk3.extraConfig.gtk-xft-dpi or null;
