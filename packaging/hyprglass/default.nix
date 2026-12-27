@@ -1,19 +1,19 @@
 { lib, fetchFromGitHub, mkHyprlandPlugin, wayland-scanner }:
 
-mkHyprlandPlugin {
+mkHyprlandPlugin rec {
   pluginName = "hyprglass";
-  version = "0-unstable-2026-11-15";
+  version = "1.3.0";
 
   # The release branch targets Hyprland 0.57; update alongside Hyprland.
   src = fetchFromGitHub {
     owner = "hyprnux";
     repo = "hyprglass";
-    rev = "dc00c628623e5e504b363e26dd489ee766d2fa12";
-    hash = "sha256-z1ICVfSHI+6MqG0eybXXGCtetwAaPj5yeRbJEzZCxGo=";
+    rev = "11c0dd6a3f8ce7ecfb22471a67931244b24ce367";
+    hash = "sha256-io8Tm/A4i+tY7ayospLF2LNRbu+k1BP/E/YE76xaXEs=";
   };
 
   nativeBuildInputs = [ wayland-scanner ];
-  makeFlags = [ "HYPRGLASS_VERSION=0.57-dc00c62" ];
+  makeFlags = [ "HYPRGLASS_VERSION=${version}" ];
   enableParallelBuilding = true;
 
   installPhase = ''
