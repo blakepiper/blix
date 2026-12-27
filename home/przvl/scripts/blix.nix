@@ -1,18 +1,6 @@
 { pkgs }:
 
 let
-  source = name: builtins.readFile (./../config/blix-bin + "/${name}");
-
-  writeScript = name: runtimeInputs: pkgs.writeShellApplication {
-    inherit name runtimeInputs;
-    text = source name;
-  };
-
-  blixLock = writeScript "blix-lock" [
-    pkgs.systemd
-    pkgs.xset
-  ];
-
   lockService = pkgs.writeShellScript "blix-lock-service" ''
     exec ${pkgs.xss-lock}/bin/xss-lock \
       --transfer-sleep-lock \
@@ -57,8 +45,5 @@ let
   '';
 in
 {
-  inherit clipboardTextProbe lockService blixLock;
-  stats = writeScript "blix-stats" (with pkgs; [
-    coreutils gawk gnugrep mesa-demos procps systemd util-linux xrandr
-  ]);
+  inherit clipboardTextProbe lockService;
 }

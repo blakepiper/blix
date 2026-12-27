@@ -29,6 +29,6 @@
     codex
     cmatrix
     bubblewrap
-    blesh
+    tmux
   ];
 }

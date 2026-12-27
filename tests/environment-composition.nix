@@ -46,9 +46,21 @@ let
       && !lib.any (name: builtins.elem name packages)
         [ "blix-settings" "thunar" "start-blix-i3" "start-blix-hyprland" "dmenu" ]
     );
+  # Evaluate the Wayland user environment without importing any i3 helpers.
+  waylandHome = (fixture {
+    profile = ../profiles/laptop.nix;
+    modules = [ {
+      home-manager.users.przvl.disabledModules = [ ../home/przvl/environments/i3.nix ];
+    } ];
+  }).config.home-manager.users.przvl;
   alternativeHome = alternative.config.home-manager.users.przvl;
   laptopHome = laptop.config.home-manager.users.przvl;
 in
+assert !(waylandHome.systemd.user.targets ? blix-session);
+assert !(waylandHome.systemd.user.services ? blix-display-hotplug);
+assert waylandHome.systemd.user.services ? blix-hyprland-settings;
+assert lib.hasInfix "/bin/blix-settings" waylandHome.xdg.configFile."hypr/hyprland.lua".text;
+assert (builtins.fromJSON (builtins.unsafeDiscardStringContext waylandHome.xdg.configFile."blix/defaults.json".text)).display.primaryOutput == "DP-1";
 assert withoutDesktop foundation && withoutDesktop alternative;
 assert alternative.config.blix.machine.type == "laptop";
 assert alternativeHome.blix.hardware.hasBattery;

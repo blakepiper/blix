@@ -8,6 +8,8 @@
     ./appearance.nix
     ./programs
     ./programs/power.nix
+    ./hardware/display-options.nix
+    ./programs/settings.nix
     ./environments/i3.nix
     ./environments/hyprland.nix
   ];

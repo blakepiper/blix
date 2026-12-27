@@ -1,7 +1,8 @@
-{ config, lib, pkgs, blixSettings, ... }:
+{ config, osConfig, lib, pkgs, blixSettings, ... }:
 
 let
   display = config.blix.display;
+  xserver = osConfig.services.xserver;
   wallpaper = config.blix.display.wallpaper;
   primaryScaleFrom = config.blix.display.primaryScaleFrom;
   # One environment feeds shell startup, the X session and the hotplug unit.
@@ -21,7 +22,7 @@ let
     name = "blix-session-settings";
     runtimeInputs = [ pkgs.xset ] ++ lib.optional (display.dpi != null) pkgs.xrdb;
     text = ''
-      xset r rate 200 50
+      xset r rate ${toString xserver.autoRepeatDelay} ${toString (builtins.div 1000 xserver.autoRepeatInterval)}
       xset s off
       xset +dpms
       xset dpms 0 0 ${toString display.blankAfterSeconds}

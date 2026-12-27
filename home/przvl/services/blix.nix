@@ -15,6 +15,9 @@ in
         "blix-lock.service"
         "blix-clipboard.service"
         "blix-session-settings.service"
+        "blix-polkit.service"
+        "blix-settings-input.service"
+        "blix-nightlight.service"
         "blix-picom.service"
         "pipewire.socket"
         "pipewire-pulse.socket"
@@ -82,6 +85,37 @@ in
         Type = "exec";
         ExecStartPre = "${blixSettings}/bin/blix-settings-apply prepare-picom";
         ExecStart = "${pkgs.picom}/bin/picom --config %t/blix-settings-%U/picom.conf";
+      };
+    };
+
+    blix-polkit.Unit.PartOf = [ "blix-session.target" ];
+    blix-nightlight = {
+      Install.WantedBy = [ "blix-session.target" ];
+      Unit = {
+        Description = "Blix night light color adjustment";
+        PartOf = [ "blix-session.target" ];
+        After = [ "blix-session-settings.service" ];
+        ConditionEnvironment = "DISPLAY";
+      };
+      Service = {
+        Type = "exec";
+        ExecStart = "${blixSettings}/bin/blix-settings-apply nightlight";
+        ExecStopPost = "${pkgs.gammastep}/bin/gammastep -m randr -x";
+      };
+    };
+    blix-settings-input = {
+      Install.WantedBy = [ "blix-session.target" ];
+      Unit = {
+        Description = "Apply saved Blix pointing-device preferences on connection";
+        PartOf = [ "blix-session.target" ];
+        After = [ "blix-session-settings.service" ];
+        ConditionEnvironment = "DISPLAY";
+      };
+      Service = {
+        Type = "exec";
+        ExecStart = "${blixSettings}/bin/blix-settings-apply watch-input";
+        Restart = "on-failure";
+        RestartSec = 2;
       };
     };
   };

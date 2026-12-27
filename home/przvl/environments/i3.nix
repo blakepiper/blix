@@ -57,9 +57,9 @@ let
   };
   helpers = import ../scripts/blix.nix { inherit pkgs; };
 in {
-  imports = [ ../hardware/bluetooth.nix ../hardware/display.nix ../programs/settings.nix ../x11.nix ../services ];
-  _module.args = { inherit (helpers) clipboardTextProbe lockService blixLock; };
-  home.packages = with pkgs; [ session helpers.stats helpers.blixLock alacritty dmenu gammastep playerctl ];
+  imports = [ ../hardware/bluetooth.nix ../hardware/display.nix ../x11.nix ../services ];
+  _module.args = { inherit (helpers) clipboardTextProbe lockService; };
+  home.packages = with pkgs; [ session alacritty dmenu gammastep playerctl ];
   xdg.configFile."i3/config".text = builtins.replaceStrings
     (map (name: "@${name}@") (builtins.attrNames commands)) (builtins.attrValues commands)
     (lib.concatStringsSep "\n" (lib.filter

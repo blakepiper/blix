@@ -9,9 +9,6 @@ in
 {
   programs.ghostty = {
     enable = true;
-    package = pkgs.callPackage ../../../packaging/ghostty {
-      browser = config.programs.firefox.finalPackage;
-    };
     enableBashIntegration = true;
     settings = {
       command = "${pkgs.bashInteractive}/bin/bash";
@@ -21,7 +18,6 @@ in
       font-size = 11;
       background = "1a1b26";
       foreground = "c0caf5";
-      # Match Neovim's terminal palette so ANSI artwork stays vivid.
       palette = [
         "0=#15161e" "1=#f7768e" "2=#9ece6a" "3=#e0af68"
         "4=#7aa2f7" "5=#bb9af7" "6=#7dcfff" "7=#a9b1d6"
@@ -41,13 +37,13 @@ in
       window-decoration = "none";
       window-padding-x = 2;
       window-padding-y = 2;
-      # Retain the initialized app between windows; the X session owns its life.
+      # Allow +new-window to reuse the running application.
       quit-after-last-window-closed = false;
     };
   };
 
-  # Ghostty 1.3.1 reads `cl` only from OSC 133;A. Initialize it before
-  # ble.sh starts drawing; later prompt hooks use P without moving the cursor.
+  # With ble.sh, Ghostty emits OSC 133;P without click metadata. Set the
+  # click mode once before ble.sh takes ownership of the prompt.
   programs.bash.initExtra = lib.mkOrder 102 ''
     if [[ ''${TERM_PROGRAM:-} == ghostty && -z ''${BLE_VERSION-} ]]; then
       builtin printf '\e]133;A;redraw=last;cl=line;aid=%s\a' "$BASHPID"
@@ -55,14 +51,4 @@ in
   '';
 
   home.sessionVariables.TERMINAL = lib.getExe launcher;
-
-  xdg.configFile."systemd/user/app-com.mitchellh.ghostty.service.d/blix-session.conf".text = ''
-
-    [Service]
-    # Ghostty 1.3.1 can notify READY before installing its SIGUSR2 handler.
-    # systemd 262 rejects notify-reload startup in that race (upstream #14399).
-    # Keep readiness notification and explicit config reload until it ships.
-    Type=notify
-    ExecReload=${pkgs.coreutils}/bin/kill -USR2 $MAINPID
-  '';
 }

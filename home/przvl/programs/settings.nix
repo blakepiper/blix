@@ -1,6 +1,11 @@
-{ config, osConfig, lib, pkgs, blixLock, ... }:
+{ config, osConfig, lib, pkgs, ... }:
 
 let
+  blixLock = pkgs.writeShellApplication {
+    name = "blix-lock";
+    runtimeInputs = [ pkgs.systemd pkgs.xset ];
+    text = builtins.readFile ../config/blix-bin/blix-lock;
+  };
   blixSettings = pkgs.callPackage ../../../packaging/blix-settings {
     hyprland = if osConfig.programs.hyprland.enable then osConfig.programs.hyprland.package else null;
   };
@@ -8,7 +13,7 @@ let
 in
 {
   _module.args = { inherit blixSettings; };
-  home.packages = [ blixSettings ];
+  home.packages = [ blixSettings blixLock ];
   xdg.configFile."hypr/hyprsunset.conf" = lib.mkIf osConfig.programs.hyprland.enable {
     text = ''
       profile {
@@ -47,26 +52,10 @@ in
   systemd.user.services.blix-polkit = {
     Unit = {
       Description = "PolicyKit authentication for Blix Settings";
-      PartOf = [ "blix-session.target" ];
     };
     Service.ExecStart = "${pkgs.kdePackages.polkit-kde-agent-1}/libexec/polkit-kde-authentication-agent-1";
   };
 
-  systemd.user.targets.blix-session.Unit.Wants = [ "blix-polkit.service" "blix-settings-input.service" "blix-nightlight.service" ];
-  systemd.user.services.blix-nightlight = {
-    Install.WantedBy = [ "blix-session.target" ];
-    Unit = {
-      Description = "Blix night light color adjustment";
-      PartOf = [ "blix-session.target" ];
-      After = [ "blix-session-settings.service" ];
-      ConditionEnvironment = "DISPLAY";
-    };
-    Service = {
-      Type = "exec";
-      ExecStart = "${blixSettings}/bin/blix-settings-apply nightlight";
-      ExecStopPost = "${pkgs.gammastep}/bin/gammastep -m randr -x";
-    };
-  };
   systemd.user.services.blix-hyprsunset = lib.mkIf osConfig.programs.hyprland.enable {
     Unit = {
       Description = "Blix night light color adjustment for Hyprland";
@@ -77,21 +66,6 @@ in
       ExecStart = "${pkgs.hyprsunset}/bin/hyprsunset";
       ExecStartPost = "${blixSettings}/bin/blix-settings-apply apply-hyprland-nightlight";
       Restart = "on-failure";
-    };
-  };
-  systemd.user.services.blix-settings-input = {
-    Install.WantedBy = [ "blix-session.target" ];
-    Unit = {
-      Description = "Apply saved Blix pointing-device preferences on connection";
-      PartOf = [ "blix-session.target" ];
-      After = [ "blix-session-settings.service" ];
-      ConditionEnvironment = "DISPLAY";
-    };
-    Service = {
-      Type = "exec";
-      ExecStart = "${blixSettings}/bin/blix-settings-apply watch-input";
-      Restart = "on-failure";
-      RestartSec = 2;
     };
   };
 }

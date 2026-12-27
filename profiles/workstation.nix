@@ -1,0 +1,17 @@
+# Shared system and user environments for workstations.
+{ lib, pkgs, ... }:
+
+{
+  imports = [
+    ../modules/common
+    ../modules/desktop
+    ../modules/desktop/hyprland.nix
+    ../modules/desktop/picker.nix
+    ../modules/hardware/suspend.nix
+    ../modules/boot/uefi.nix
+  ];
+
+  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
+
+  home-manager.users.przvl.imports = [ ../home/przvl ];
+}

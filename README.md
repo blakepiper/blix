@@ -39,8 +39,6 @@ The desktop uses:
 - SDDM offers Minimal X11 (i3), Hyprland and KDE Plasma on all three hosts.
 - Ghostty runs Bash with ble.sh for interactive editing, highlighting and
   completion. Home Manager manages its settings and Bash integration.
-  Its session service uses `Type=notify` with an explicit SIGUSR2 reload while
-  Ghostty 1.3.1 needs the [systemd 262 startup workaround](https://github.com/ghostty-org/ghostty/pull/14399).
   Clicking within the current shell command moves the editing cursor there.
   Ctrl-click opens links in Firefox; use Ctrl-Shift-click when a terminal
   application captures the mouse.
@@ -52,7 +50,7 @@ The desktop uses:
   Origin, Dark Reader, and Enhancer for YouTube extensions. Its default profile
   includes the captured privacy preferences, vertical tabs, square corners,
   JetBrains Mono fonts, and dark PDF pages.
-- Neovim uses LazyVim with Tokyo Night and absolute line numbers.
+- Neovim uses LazyVim’s default appearance and absolute line numbers.
 - Run `fastfetch` for a system summary with the NixOS logo.
 - tmux is installed with its upstream defaults, without a Blix configuration
   or custom layout launcher.
@@ -70,8 +68,9 @@ flake.lock                        Pinned nixpkgs and Home Manager
 lib/mk-host.nix                   Platform and Home Manager wiring
 
 profiles/
-├── laptop.nix                    Shared workstation environment and laptop defaults
-└── desktop.nix                   Shared workstation environment and desktop defaults
+├── workstation.nix               Shared desktop, kernel and user environment
+├── laptop.nix                    Portable workstation defaults
+└── desktop.nix                   Stationary workstation defaults
 
 modules/boot/uefi.nix             Optional UEFI/systemd-boot defaults
 
@@ -98,7 +97,6 @@ modules/hardware/
 ├── default.nix                   Session-independent Bluetooth and power policy
 ├── x11.nix                       Desktop input module composition
 ├── keyboard.nix                  Keyboard layout and repeat defaults
-├── keyboards/mechanical.nix      Device-specific Cmd/Super mapping
 ├── mouse.nix                     Natural scrolling for ordinary mice
 ├── touchpad.nix                  Natural scrolling and click/tap defaults
 ├── power.nix                     Capability-based lid policy
@@ -119,10 +117,11 @@ home/przvl/
 ├── hardware/
 │   ├── default.nix               Typed user capabilities
 │   ├── bluetooth.nix             Bluetooth manager and session pairing agent
-│   ├── display.nix               Display options, helper package and service
+│   ├── display-options.nix       Shared display options
+│   ├── display.nix               X11 display helper package and service
 │   └── display-hotplug.sh        Mirroring, extension and reconnect behavior
 ├── packages.nix                  Reusable command-line package selection
-├── programs/                     Bash, Firefox, Git, Neovim, tmux, and tools
+├── programs/                     Bash, Firefox, Git, Neovim and tools
 ├── services/blix.nix              Blix session target and user services
 ├── scripts/blix.nix               Wrapped Blix scripts
 ├── x11.nix                       X11 display environment and session defaults
@@ -130,7 +129,6 @@ home/przvl/
 
 packaging/
 ├── blix-settings/                Native settings app, backends and GTK styling
-├── ghostty/                      Shell integration fix
 └── hyprglass/                    Pinned Hyprland plugin
 
 tests/
@@ -138,8 +136,8 @@ tests/
 ├── profile-fixture.nix           Synthetic hardware for evaluation/build checks
 ├── machine-profiles.nix          Profile defaults and hardware overrides
 ├── environment-composition.nix   Shared foundation and environment replacement
-├── keyboard-mapping.nix          Compiled keyboard hwdb and modifier checks
-├── keyboard-mapping.py           Win/Cmd modifier regression checks
+├── keyboard-mapping.nix          Compiled X11 and Hyprland keyboard maps
+├── keyboard-mapping.py           Alt/Super modifier regression checks
 ├── display-hotplug.py            Monitor, rotation, scaling, and reconnect checks
 ├── blix-settings.nix             Settings backend and isolated GTK checks
 └── session-settings.nix          Generated blanking and Xresources behavior
@@ -147,16 +145,12 @@ tests/
 
 ## Machine profiles
 
-Each host imports a profile from `profiles/`, plus its hardware module. Every
-profile includes `modules/common`; hosts do not need to import it separately.
-The common foundation selects no desktop, GUI applications, display connector,
-or user-session services. Profiles explicitly choose their system environment
-and Home Manager composition.
-
-`zen` and `t490` inherit the laptop profile and share `home/przvl/default.nix`.
-The desktop profile uses that workstation composition too. Both profiles
-select the same desktop modules. Profiles supply defaults, shared modules
-implement capability-based behavior, and hosts supply facts and exceptions.
+Each host imports its hardware module and either the laptop or desktop profile.
+Both profiles import `profiles/workstation.nix`, which selects the kernel, boot
+defaults, desktop modules and `home/przvl/default.nix`. The shared foundation
+in `modules/common` remains independent of the desktop. The laptop profile
+supplies portable hardware defaults for Zen and T490. Hosts provide their own
+hardware facts and exceptions.
 
 | Default | Laptop | Desktop |
 | --- | --- | --- |
@@ -255,11 +249,6 @@ shortcuts listed below and the left Windows key for ordinary Alt shortcuts.
 Right Alt and Right Super keep their usual roles. i3 still binds Alt directly.
 Plasma keeps its own keyboard settings.
 
-`keyboards/mechanical.nix` normalizes the Mac-mode modifier positions on USB
-keyboard `1fc9:e8c7` before the desktop applies its keymap. The key used for
-Alt in i3 therefore runs Super shortcuts in Hyprland. Reconnect the keyboard
-after the first activation to pick up its udev rule.
-
 Display behavior and its dedicated hotplug service live in
 `home/przvl/hardware/display.nix` and `display-hotplug.sh`. Display facts live in
 `hosts/<host>/display.nix`, imported by the host's `home.nix`. Each host using the
@@ -309,7 +298,10 @@ stopping their services and clearing activation variables.
 
 In `packaging/blix-settings/src/`, `reference.py` reads system information and
 i3 shortcuts, and `widgets.py` provides shared GTK controls. The X11 and
-Hyprland backends share mode and refresh-rate selection in `core.py`.
+Hyprland backends share mode and refresh-rate selection in `display.py`.
+The display, audio, input and power pages each live in a separate `*_page.py`
+module. Shared defaults and Blix Settings are imported at the workstation level.
+The i3 module selects the X11 hotplug and input services.
 
 - Wallpaper saves a shared copy in `~/.config/blix/wallpaper.png` and applies it
   with feh on i3 or swaybg on Hyprland. The host image is the fallback.
@@ -426,6 +418,10 @@ compositor. Keep the plugin revision compatible when upgrading Hyprland.
 The session uses JetBrainsMono Nerd Font and applies glass to its Ghostty
 launcher, Wofi, Blix Settings and the three bar panes. The system information
 tab samples CPU, memory, storage, thermal and available GPU readings while open.
+The session template lives in `home/przvl/config/hyprland.lua`. Home Manager
+injects executable paths and hardware-specific bindings. Quickshell loads
+workspace, clock, battery, volume and system information components from
+`home/przvl/config/quickshell/`.
 Laptop hotplug policy lives in `home/przvl/config/hyprland-monitors.lua`.
 Without a saved layout the external monitor supplies the mirror source at its native resolution.
 Unplugging restores the panel. Desktop keeps compositor defaults.
@@ -497,13 +493,9 @@ nix run .#codex -- --version
 When checking an update, also test ordinary `codex` startup: `codex --version`
 and `codex --no-daemon` do not exercise background-server installation.
 
-Ghostty comes from nixpkgs; the current lock supplies 1.3.1, the
-[latest stable release](https://ghostty.org/download) checked on 2026-10-06.
-Updating nixpkgs refreshes Ghostty along with the other distribution packages.
-`packaging/ghostty/` backports the upstream Bash/ble.sh prompt fix to the
-integration script while the terminal executable stays cached.
-The wrapper preserves automatic shell integration and supplies `xdg-open` for
-links; Firefox is also exported as the session's browser.
+Ghostty uses the stock Nixpkgs package and its activation services. The
+terminal module sets click tracking before ble.sh draws the first prompt.
+Firefox is the session browser and the default handler for web links.
 Home Manager configures Fastfetch in `home/przvl/programs/fastfetch.nix`.
 
 ## Validation

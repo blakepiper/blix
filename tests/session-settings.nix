@@ -18,7 +18,11 @@ let
     };
   laptop = settings ../profiles/laptop.nix [ ];
   highDpi = settings ../profiles/laptop.nix [
-    { home-manager.users.przvl.blix.display.dpi = 192; }
+    ({ lib, ... }: {
+      home-manager.users.przvl.blix.display.dpi = 192;
+      services.xserver.autoRepeatDelay = lib.mkForce 300;
+      services.xserver.autoRepeatInterval = lib.mkForce 25;
+    })
   ];
 in
 pkgs.runCommand "session-settings-checks" {
@@ -40,6 +44,7 @@ pkgs.runCommand "session-settings-checks" {
 
   : > "$BLIX_TEST_COMMANDS"
   "${highDpi.session}"
+  grep -qx 'r rate 300 40' "$BLIX_TEST_COMMANDS"
   grep -qx 's off' "$BLIX_TEST_COMMANDS"
   grep -qx 'dpms 0 0 0' "$BLIX_TEST_COMMANDS"
   grep -qx 'xrdb merged' "$BLIX_TEST_COMMANDS"

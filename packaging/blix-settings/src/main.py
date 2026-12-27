@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-from core import nightlight_settings, set_nightlight, SettingsError, command, power_profiles, set_power_profile, run_nightlight, apply_hyprland_nightlight, apply_saved_display, apply_session_preferences, prepare_picom_configuration, preview_display, watch_input
+from core import nightlight_settings, set_nightlight, SettingsError, command, power_profiles, set_power_profile, run_nightlight, apply_hyprland_nightlight, apply_saved_display, apply_session_preferences, prepare_picom_configuration, watch_input
 
 
 def main(gui=True):

@@ -26,7 +26,7 @@ Scope {
     command: ["@control-menu@", "--list"]
     running: true
     stdout: StdioCollector {
-      onStreamFinished: root.sessionActions = text.trim().split("\n").map(line => line.split("\t"))
+      onStreamFinished: root.sessionActions = text.trim().split("\n").map(line => line.split("\t")).filter(row => row.length === 2)
     }
   }
 
@@ -204,279 +204,26 @@ Scope {
         .filter(workspace => workspace.id > 0)
         .sort((a, b) => a.id - b.id)
 
-      PanelWindow {
+      WorkspaceGlass {
         id: workspaceGlass
-        screen: panel.screen
-        WlrLayershell.namespace: "blix-workspace-glass"
-        anchors { top: true; left: true }
-        margins.left: 10
-        exclusionMode: ExclusionMode.Ignore
-        focusable: false
-        color: "transparent"
-        implicitWidth: Math.ceil(capsule.width)
-        implicitHeight: root.barHeight
-        mask: Region { item: capsule }
-
-        Rectangle {
-          id: capsule
-          anchors.verticalCenter: parent.verticalCenter
-          width: 44 + workspaceList.width + 8
-          height: 30
-          radius: 15
-          color: "#18101827"
-          border.color: "#40c0caf5"
-          border.width: 1
-
-          Text {
-            x: 8.5
-            width: 22
-            height: 24
-            anchors.verticalCenter: parent.verticalCenter
-            text: "\uf313"
-            color: "#1793d1"
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 20
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
-          Rectangle {
-            x: 39
-            anchors.verticalCenter: parent.verticalCenter
-            width: 1
-            height: 14
-            color: "#33c0caf5"
-          }
-          ListView {
-            id: workspaceList
-            x: 44
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(contentWidth, Math.max(32, panel.width / 2 - 60))
-            height: 26
-            orientation: ListView.Horizontal
-            spacing: 3
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: panel.numberedWorkspaces
-            delegate: Rectangle {
-              id: workspaceButton
-              required property var modelData
-              readonly property int workspaceId: modelData.id
-              readonly property string workspaceName: modelData.name || String(workspaceId)
-              required property int index
-              function revealFocused() {
-                if (workspaceId === panel.currentWorkspaceId)
-                  workspaceList.positionViewAtIndex(index, ListView.Contain);
-              }
-              Component.onCompleted: Qt.callLater(revealFocused)
-              Connections {
-                target: panel
-                function onCurrentWorkspaceIdChanged() { workspaceButton.revealFocused(); }
-              }
-              width: Math.max(28, workspaceLabel.implicitWidth + 16)
-              height: 26
-              color: "transparent"
-              Text {
-                id: workspaceLabel
-                anchors.centerIn: parent
-                text: workspaceButton.workspaceName
-                color: workspaceButton.workspaceId === panel.currentWorkspaceId ? "#ffffff" : workspaceMouse.containsMouse ? "#c0caf5" : "#77819d"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 16
-              }
-              MouseArea {
-                id: workspaceMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  controlPopup.visible = false;
-                  calendarPopup.visible = false;
-                  workspaceButton.modelData.activate();
-                }
-              }
-            }
-          }
+        targetScreen: panel.screen
+        barHeight: root.barHeight
+        panelWidth: panel.width
+        currentWorkspaceId: panel.currentWorkspaceId
+        workspaces: panel.numberedWorkspaces
+        onWorkspaceActivated: {
+          controlPopup.visible = false;
+          calendarPopup.visible = false;
         }
       }
 
-      PanelWindow {
+      ClockGlass {
         id: clockGlass
-        screen: panel.screen
-        WlrLayershell.namespace: "blix-clock-glass"
-        anchors.top: true
-        exclusionMode: ExclusionMode.Ignore
-        focusable: false
-        color: "transparent"
-        property real expansion: calendarPopup.visible ? 1 : 0
-        Behavior on expansion {
-          NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
-        }
-        // Keep the Wayland buffer stable; animate only the card inside it.
-        implicitWidth: 264
-        implicitHeight: root.barHeight + 270
-        mask: Region { item: clockCard }
-        Rectangle {
-          id: clockCard
-          anchors.horizontalCenter: parent.horizontalCenter
-          y: 3
-          width: centerClock.implicitWidth + 28
-            + (264 - centerClock.implicitWidth - 28) * clockGlass.expansion
-          height: 30 + 270 * clockGlass.expansion
-          clip: true
-          radius: 15
-          color: "#18141414"
-          border.color: "#40ffffff"
-          border.width: 1
-          Text {
-            id: centerClock
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: (30 - height) / 2
-            readonly property string currentTime: Qt.formatDateTime(root.currentDate, "HH:mm")
-            text: currentTime
-            color: "white"
-            font.family: "JetBrainsMono Nerd Font"
-            font.bold: true
-            font.pixelSize: 16
-
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: panel.toggleCalendar()
-            }
-          }
-
-          Column {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 42 - 10 * (1 - clockGlass.expansion)
-            width: 240
-            opacity: Math.max(0, (clockGlass.expansion - 0.25) / 0.75)
-            visible: clockGlass.expansion > 0
-            enabled: calendarPopup.visible
-            spacing: 8
-
-            Row {
-              width: parent.width
-              height: 26
-              spacing: 8
-
-              Rectangle {
-                width: 26
-                height: 26
-                radius: 6
-                color: "#15ffffff"
-                Text {
-                  anchors.centerIn: parent
-                  text: "‹"
-                  color: "white"
-                  font.family: "JetBrainsMono Nerd Font"
-                  font.pixelSize: 20
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: calendarPopup.changeMonth(-1)
-                }
-              }
-
-              Text {
-                width: parent.width - 68
-                height: 26
-                text: Qt.formatDateTime(calendarPopup.displayedMonth, "MMMM yyyy")
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 14
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-              }
-
-              Rectangle {
-                width: 26
-                height: 26
-                radius: 6
-                color: "#15ffffff"
-                Text {
-                  anchors.centerIn: parent
-                  text: "›"
-                  color: "white"
-                  font.family: "JetBrainsMono Nerd Font"
-                  font.pixelSize: 20
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: calendarPopup.changeMonth(1)
-                }
-              }
-            }
-
-            Row {
-              id: weekdayRow
-              width: parent.width
-              height: 18
-              spacing: 2
-
-              Repeater {
-                model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-                Item {
-                  required property string modelData
-                  width: (weekdayRow.width - 12) / 7
-                  height: weekdayRow.height
-                  Text {
-                    anchors.fill: parent
-                    text: modelData
-                    color: "white"
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.bold: true
-                    font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                  }
-                }
-              }
-            }
-
-            Grid {
-              id: calendarGrid
-              width: parent.width
-              height: 6 * 28 + 5 * 2
-              columns: 7
-              rowSpacing: 2
-              columnSpacing: 2
-
-              Repeater {
-                model: 42
-                Rectangle {
-                  required property int index
-                  readonly property int dayNumber: index - calendarPopup.firstWeekday + 1
-                  readonly property bool inDisplayedMonth:
-                    dayNumber >= 1 && dayNumber <= calendarPopup.daysInMonth
-                  readonly property bool isToday: inDisplayedMonth
-                    && dayNumber === root.currentDate.getDate()
-                    && calendarPopup.displayedMonth.getMonth() === root.currentDate.getMonth()
-                    && calendarPopup.displayedMonth.getFullYear() === root.currentDate.getFullYear()
-                  width: (calendarGrid.width - 12) / 7
-                  height: 28
-                  radius: 6
-                  color: isToday ? "#38ffffff" : "transparent"
-                  border.color: isToday ? "#aaffffff" : "transparent"
-                  border.width: 1
-
-                  Text {
-                    anchors.fill: parent
-                    text: parent.inDisplayedMonth ? parent.dayNumber : ""
-                    color: "white"
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 13
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                  }
-                }
-              }
-            }
-          }
-        }
+        targetScreen: panel.screen
+        barHeight: root.barHeight
+        currentDate: root.currentDate
+        calendarState: calendarPopup
+        onToggleCalendar: panel.toggleCalendar()
       }
 
       PanelWindow {
@@ -675,219 +422,24 @@ Scope {
               }
             }
 
-            Item {
-              visible: panel.activeControl === "system"
-              width: parent.width
-              height: Math.min(280, controlsGlass.height - 60)
-              Text {
-                text: "SYSTEM"
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 12
-              }
-              Flickable {
-                anchors { top: parent.top; topMargin: 24; bottom: parent.bottom; left: parent.left; right: parent.right }
-                contentHeight: statsColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
-                Column {
-                  id: statsColumn
-                  width: parent.width - 8
-                  spacing: 6
-                  Repeater {
-                    model: panel.systemStats.rows
-                    Row {
-                      required property var modelData
-                      width: statsColumn.width
-                      height: 18
-                      Text {
-                        width: parent.width * 0.46
-                        text: modelData.label
-                        elide: Text.ElideRight
-                        color: "white"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.bold: true
-                        style: Text.Outline
-                        styleColor: "#47ffffff"
-                        font.pixelSize: 12
-                      }
-                      Text {
-                        width: parent.width * 0.54
-                        text: modelData.value
-                        horizontalAlignment: Text.AlignRight
-                        color: "white"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
-                      }
-                    }
-                  }
-                  Text {
-                    visible: panel.systemStats.rows.length === 0
-                    text: "Reading sensors…"
-                    color: "white"
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 12
-                  }
-                }
-              }
+            SystemInfoControl {
+              active: panel.activeControl === "system"
+              systemStats: panel.systemStats
+              availableHeight: controlsGlass.height
             }
 
-            Item {
-              visible: panel.activeControl === "battery" && root.battery !== ""
-              width: parent.width
-              height: root.profileButtons.length ? 58 + modeColumn.implicitHeight : 52
-
-              Text {
-                text: "BATTERY"
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 12
-              }
-              Text {
-                anchors.right: parent.right
-                text: root.battery + "%"
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 14
-              }
-              Rectangle {
-                y: 22
-                width: parent.width
-                height: 6
-                radius: 3
-                color: "#38ffffff"
-                Rectangle {
-                  width: Math.max(0, Math.min(1, Number(root.battery) / 100)) * parent.width
-                  height: parent.height
-                  radius: 3
-                  color: "white"
-                }
-              }
-              Text {
-                y: 34
-                width: parent.width
-                text: root.batteryEta
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 12
-                elide: Text.ElideRight
-              }
-              Column {
-                id: modeColumn
-                y: 54
-                width: parent.width
-                spacing: 4
-                Repeater {
-                  model: root.profileButtons
-                  Rectangle {
-                    required property var modelData
-                    width: modeColumn.width
-                    height: 24
-                    radius: 6
-                    color: root.powerMode === modelData.value ? "#38ffffff" : "#15ffffff"
-                    border.color: root.powerMode === modelData.value ? "#aaffffff" : "#33ffffff"
-                    border.width: 1
-                    Text {
-                      anchors.left: parent.left
-                      anchors.leftMargin: 8
-                      anchors.verticalCenter: parent.verticalCenter
-                      text: modelData.label
-                      color: "white"
-                      font.family: "JetBrainsMono Nerd Font"
-                      font.bold: true
-                      font.pixelSize: 12
-                    }
-                    MouseArea {
-                      anchors.fill: parent
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: powerModeSetProcess.exec([
-                        root.settingsCommand, "power-mode", modelData.value])
-                    }
-                  }
-                }
-              }
+            BatteryControl {
+              active: panel.activeControl === "battery"
+              battery: root.battery
+              batteryEta: root.batteryEta
+              profileButtons: root.profileButtons
+              powerMode: root.powerMode
+              onSetPowerMode: value => powerModeSetProcess.exec([root.settingsCommand, "power-mode", value])
             }
 
-            Item {
-              visible: panel.activeControl === "volume"
-              width: parent.width
-              height: 62
-              Text {
-                text: "VOLUME"
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 12
-              }
-              Text {
-                anchors.right: muteButton.left
-                anchors.rightMargin: 7
-                text: volumeControl.audio ? Math.round(volumeControl.audio.volume * 100) + "%" : "--"
-                color: "white"
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 14
-              }
-              Rectangle {
-                id: muteButton
-                anchors.right: parent.right
-                y: -3
-                width: 46
-                height: 23
-                radius: 6
-                color: volumeControl.audio && volumeControl.audio.muted ? "#42ffffff" : "#18ffffff"
-                Text {
-                  anchors.centerIn: parent
-                  text: volumeControl.audio && volumeControl.audio.muted ? "MUTED" : "MUTE"
-                  color: "white"
-                  font.family: "JetBrainsMono Nerd Font"
-                  font.bold: true
-                  font.pixelSize: 11
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: if (volumeControl.audio) volumeControl.audio.muted = !volumeControl.audio.muted
-                }
-              }
-              Slider {
-                id: volumeSlider
-                y: 27
-                width: parent.width
-                height: 28
-                from: 0
-                to: 100
-                enabled: volumeControl.audio !== null
-                value: volumeControl.audio ? volumeControl.audio.volume * 100 : 0
-                onMoved: if (volumeControl.audio) volumeControl.audio.volume = value / 100
-                background: Rectangle {
-                  x: volumeSlider.leftPadding
-                  y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - 3
-                  width: volumeSlider.availableWidth
-                  height: 6
-                  radius: 3
-                  color: "#38ffffff"
-                  Rectangle {
-                    width: volumeSlider.visualPosition * parent.width
-                    height: parent.height
-                    radius: 3
-                    color: "white"
-                  }
-                }
-                handle: Rectangle {
-                  x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
-                  y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
-                  width: 16
-                  height: 16
-                  radius: 8
-                  color: "white"
-                  border.color: "white"
-                }
-              }
+            VolumeControl {
+              active: panel.activeControl === "volume"
+              audio: volumeControl.audio
             }
 
             Item {

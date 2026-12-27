@@ -31,12 +31,10 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
 - `tests/` checks laptop and desktop defaults, environment replacement,
   overrides and display hotplug behavior. Its synthetic fixtures must never be
   activated.
-- `profiles/laptop.nix` and `profiles/desktop.nix` compose
-  the shared foundation, select system and user environments, and supply inherited
-  defaults. Every host imports one profile. Profiles describe capabilities
-  independently of CPU architecture.
-  The laptop and desktop profiles default to `linuxPackages_latest` from pinned
-  Nixpkgs.
+- `profiles/workstation.nix` selects the foundation, desktop, boot defaults,
+  latest pinned kernel and workstation Home Manager composition. Laptop and
+  desktop profiles import it and supply capability defaults independently of
+  CPU architecture. Every host imports one of those profiles.
 - `modules/boot/uefi.nix` supplies optional PC boot defaults. Shared common
   modules do not select a bootloader or device kernel.
 - `modules/common/default.nix` aggregates the shared system foundation: boot,
@@ -44,6 +42,7 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   Manager integration. It does not select a desktop or user applications.
 - `modules/desktop/picker.nix` selects SDDM and minimal Plasma. Keep exactly three login entries, i3 on X11, Hyprland and Plasma on Wayland.
 - `modules/desktop/hyprland.nix` and `home/przvl/environments/hyprland.nix` supply the Blarchy-based session.
+  `home/przvl/config/hyprland.lua` holds the compositor template.
   Hyprland's user module also loads the pinned `packaging/hyprglass` plugin,
   built against the selected compositor; glass is restricted to its Ghostty
   launcher, Blix Settings, Wofi and Quickshell's
@@ -60,7 +59,9 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
 - `packaging/blix-settings/src/core.py` selects the session and owns X11 and
   shared controls. `hyprland.py` owns native display, input and shortcut queries.
   `reference.py` reads system information and i3 shortcuts. `widgets.py` supplies
-  reusable GTK controls for `ui.py`.
+  reusable GTK controls for `ui.py`. The `*_page.py` modules own display, input,
+  power and audio UI behavior. `display.py` owns XRandR layout planning and
+  shared mode selection.
   Keep display and input choices separate across sessions. A saved Hyprland
   layout takes precedence over automatic mirroring. Wallpaper and time zone are
   shared. `modules/common/locale.nix` seeds the zone for timedated on first boot.
@@ -71,8 +72,7 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
 - `modules/hardware/` separates keyboard, mouse, touchpad, lid/power and
   Bluetooth policy. `default.nix` imports session-independent power and Bluetooth
   policy; `x11.nix` composes input policy for the desktop environment.
-  `keyboards/mechanical.nix` owns the USB-specific Cmd/Super mapping through
-  udev hwdb for both X11 and Wayland. Keep hardware fixes device-specific.
+  Use the native keyboard scancodes across sessions.
   Hyprland alone uses Blarchy’s session-wide `altwin:swap_lalt_lwin` so Left Alt
   runs Super shortcuts on every keyboard. Keep i3’s direct Alt bindings.
 - `modules/hardware/suspend.nix` enables workstation suspend and is selected by
@@ -97,13 +97,16 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   Minarch bindings and the session launcher. Keep its services scoped to `blix-session.target`.
 - `home/przvl/appearance.nix` owns the shared Tokyo Night GTK theme and Nerd
   fonts; application modules own their native palettes.
+- Quickshell’s `shell.qml` hosts the separate workspace, clock, power, volume
+  and system information components in `home/przvl/config/quickshell/`.
 - `home/przvl/config/quickshell/system-info.py` owns portable read-only Linux
   telemetry for the Hyprland system-info tab. It samples only while open; vendor
   probes are optional and missing readings stay explicit.
 - `home/przvl/config/` owns the Blix-derived i3, Picom, Neovim,
   and helper-script configuration.
 - `home/przvl/hardware/` declares typed user capabilities and display options;
-  `display.nix` owns the display helper package and hotplug service. The X11
+  `display-options.nix` provides shared display facts. `display.nix` owns the
+  X11 display helper package and hotplug service. The X11
   display environment remains in `home/przvl/x11.nix`. `bluetooth.nix` binds the
   Blueman pairing agent to the i3 session without a tray dependency
   and disables unused tray plugins while preserving pairing and reconnects.
@@ -136,7 +139,7 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   file it imports, such as `display.nix`. Declare typed hardware options in
   `home/przvl/hardware/` and set them per host; do not branch on hostnames.
 - Keep peripheral behavior in `modules/hardware/`; device-specific keyboard
-  rules belong in `modules/hardware/keyboards/` and match the device identity.
+  rules must match the device identity.
   Keep tmux as an unconfigured package without a Blix layout helper or config.
 - Select refresh rates from the display's advertised modes at the configured
   resolution; preserve per-output selection instead of globally capping mirrors.

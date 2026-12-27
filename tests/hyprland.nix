@@ -6,7 +6,12 @@ let
   }).config;
   home = workstation.home-manager.users.przvl;
   config = home.xdg.configFile."hypr/hyprland.lua".text;
-  bar = builtins.readFile ../home/przvl/config/quickshell/shell.qml;
+  barComponents = builtins.filter
+    (lib.hasSuffix ".qml")
+    (builtins.attrNames (builtins.readDir ../home/przvl/config/quickshell));
+  bar = lib.concatStringsSep "\n" (map
+    (name: builtins.readFile (../home/przvl/config/quickshell + "/${name}"))
+    barComponents);
   monitorPolicy = pkgs.writeText "hyprland-monitors.lua" (builtins.replaceStrings
     [ "@primary-output@" ] [ "eDP-1" ]
     (builtins.readFile ../home/przvl/config/hyprland-monitors.lua));
@@ -31,18 +36,24 @@ assert !(lib.hasInfix ''apply-transparency")'' config);
 assert lib.hasInfix ''hyprsunset'' (lib.concatStringsSep " " home.systemd.user.services.blix-hyprsunset.Service.ExecStart);
 assert lib.hasInfix ''apply-hyprland-nightlight'' home.systemd.user.services.blix-hyprsunset.Service.ExecStartPost;
 assert !(home.systemd.user.targets ? "blix-hyprland-session");
+assert lib.hasInfix ''WorkspaceGlass {'' bar;
+assert lib.hasInfix ''ClockGlass {'' bar;
+assert lib.hasInfix ''SystemInfoControl {'' bar;
+assert lib.hasInfix ''BatteryControl {'' bar;
+assert lib.hasInfix ''VolumeControl {'' bar;
+assert lib.hasInfix ''signal workspaceActivated()'' bar;
 assert lib.hasInfix ''text: currentTime'' bar;
-assert lib.hasInfix ''Qt.formatDateTime(root.currentDate, "HH:mm")'' bar;
+assert lib.hasInfix ''Qt.formatDateTime(currentDate, "HH:mm")'' bar;
 assert lib.hasInfix ''color: "transparent"'' bar;
 assert lib.hasInfix "function setHidden(hidden: bool)" bar;
 assert lib.hasInfix ''active: controlPopup.visible || calendarPopup.visible'' bar;
 assert lib.hasInfix ''windows: [panel, workspaceGlass, clockGlass, controlsGlass]'' bar;
 assert lib.hasInfix ''controlPopup.visible = false;'' bar;
 assert lib.hasInfix ''calendarPopup.visible = false;'' bar;
-assert lib.hasInfix ''onClicked: panel.toggleCalendar()'' bar;
-assert lib.hasInfix ''Qt.formatDateTime(calendarPopup.displayedMonth, "MMMM yyyy")'' bar;
+assert lib.hasInfix ''onClicked: clockGlass.toggleCalendar()'' bar;
+assert lib.hasInfix ''Qt.formatDateTime(calendarState.displayedMonth, "MMMM yyyy")'' bar;
 assert lib.hasInfix ''firstWeekday: displayedMonth.getDay()'' bar;
-assert lib.hasInfix ''property real expansion: calendarPopup.visible ? 1 : 0'' bar;
+assert lib.hasInfix ''property real expansion: calendarState.visible ? 1 : 0'' bar;
 assert lib.hasInfix ''property real expansion: controlPopup.visible ? 1 : 0'' bar;
 assert lib.hasInfix ''PanelWindow {'' bar;
 assert !(lib.hasInfix ''PopupWindow {'' bar);

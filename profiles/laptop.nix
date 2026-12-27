@@ -1,12 +1,7 @@
-# Portable workstations share one system and Home Manager environment.
-{ lib, pkgs, ... }:
+{ lib, ... }:
 
 {
-  imports = [ ../modules/common ../modules/desktop ../modules/desktop/hyprland.nix ../modules/desktop/picker.nix ../modules/hardware/suspend.nix ../modules/boot/uefi.nix ];
-
-  boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
-
-  home-manager.users.przvl.imports = [ ../home/przvl ];
+  imports = [ ./workstation.nix ];
 
   blix.machine = {
     type = lib.mkDefault "laptop";
