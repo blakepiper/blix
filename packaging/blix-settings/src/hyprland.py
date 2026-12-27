@@ -12,7 +12,7 @@ import sys
 import time
 
 from core import (Preferences, SettingsError, atomic_json, brightness, command, defaults,
-                  read_json, lock_file, set_power_profile)
+                  read_json, lock_file, set_power_profile, preferred_mode, choose_rate)
 
 
 ROTATIONS = {"normal": 0, "left": 1, "inverted": 2, "right": 3, "flipped": 4,
@@ -93,20 +93,6 @@ def mode_size(mode, rotation="normal", scale=1):
     if ROTATIONS[rotation] % 2:
         width, height = height, width
     return max(1, round(width / scale)), max(1, round(height / scale))
-
-
-def preferred_mode(output, wanted=None):
-    modes = output["modes"]
-    if not modes:
-        raise SettingsError(f"{output['name']} has no advertised display modes.")
-    if wanted in modes:
-        return wanted
-    return output.get("mode") or next(iter(modes))
-
-
-def choose_rate(output, mode, wanted=None):
-    rates = output["modes"][mode]
-    return wanted if wanted in rates else max(rates, key=float)
 
 
 def primary_output(available, requested=None):
@@ -328,8 +314,6 @@ def saved_display(available, saved):
             continue
         original = remembered.get(output["name"])
         mode = preferred_mode(output, original.get("mode") if original else None)
-        if not original and not output["name"].startswith(("eDP", "LVDS", "DSI")):
-            mode = max(output["modes"], key=lambda value: (float(choose_rate(output, value)), mode_size(value)))
         rate = choose_rate(output, mode, original.get("rate") if original else None)
         item = {"name": output["name"], "mode": mode, "rate": rate}
         if original:

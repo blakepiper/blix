@@ -303,6 +303,13 @@ Open `blix-settings` from a terminal or launcher, or press Left Alt+S in either 
 detects the desktop at launch. Both sessions use Blarchy’s monochrome layout.
 Hyprland adds glass and reads active shortcuts from the compositor. i3 reads
 its generated bindings. Plasma uses KDE System Settings.
+The i3 and Hyprland launchers share `home/przvl/environments/session-cleanup.sh`.
+On logout they check which login owns the user manager environment before
+stopping their services and clearing activation variables.
+
+In `packaging/blix-settings/src/`, `reference.py` reads system information and
+i3 shortcuts, and `widgets.py` provides shared GTK controls. The X11 and
+Hyprland backends share mode and refresh-rate selection in `core.py`.
 
 - Wallpaper saves a shared copy in `~/.config/blix/wallpaper.png` and applies it
   with feh on i3 or swaybg on Hyprland. The host image is the fallback.

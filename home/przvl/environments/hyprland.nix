@@ -133,21 +133,9 @@ let
     text = ''
       export BLIX_HYPRLAND_SESSION=1 XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
       export XCURSOR_THEME=capitaine-cursors XCURSOR_SIZE=24
-      restore_environment() {
-        dbus-update-activation-environment --systemd BLIX_HYPRLAND_SESSION=
-        systemctl --user unset-environment BLIX_HYPRLAND_SESSION
-        dbus-update-activation-environment --systemd HYPRLAND_INSTANCE_SIGNATURE=
-        systemctl --user unset-environment HYPRLAND_INSTANCE_SIGNATURE
-      }
-      # Invoked indirectly by the EXIT trap.
-      # shellcheck disable=SC2329
-      restore_session() {
-        systemctl --user stop blix-hypridle.service >/dev/null 2>&1 || true
-        systemctl --user stop blix-hyprland-wallpaper.service blix-hyprland-settings.service blix-polkit.service >/dev/null 2>&1 || true
-        systemctl --user stop blix-hyprsunset.service >/dev/null 2>&1 || true
-        restore_environment
-      }
-      trap restore_session EXIT
+      session_units=(blix-hypridle.service blix-hyprland-wallpaper.service blix-hyprland-settings.service blix-polkit.service blix-hyprsunset.service)
+      session_variables=(DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE BLIX_HYPRLAND_SESSION XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_ID)
+      ${builtins.readFile ./session-cleanup.sh}
       ${osConfig.programs.hyprland.package}/bin/start-hyprland "$@"
     '';
   };

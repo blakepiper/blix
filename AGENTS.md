@@ -55,8 +55,12 @@ the user confirmed successful wake. Keep this workaround in the Desktop host.
   prefer an external source at its preferred mode; restore the internal panel
   on disconnect. Desktop without a primary connector keeps compositor defaults.
   Hyprland owns no login automation or user target.
+  Both Blix launchers embed `home/przvl/environments/session-cleanup.sh` to
+  release their services and activation environment while they own the login.
 - `packaging/blix-settings/src/core.py` selects the session and owns X11 and
   shared controls. `hyprland.py` owns native display, input and shortcut queries.
+  `reference.py` reads system information and i3 shortcuts. `widgets.py` supplies
+  reusable GTK controls for `ui.py`.
   Keep display and input choices separate across sessions. A saved Hyprland
   layout takes precedence over automatic mirroring. Wallpaper and time zone are
   shared. `modules/common/locale.nix` seeds the zone for timedated on first boot.

@@ -119,7 +119,7 @@ configure_external_monitor_unlocked() {
   local outputs output status _rest pattern matched primary_connected=false display_state=''
   local primary_output=$configured_primary_output
   local -a connected=() disconnected=() mode_args=()
-  outputs=$(LC_ALL=C xrandr --query 2>/dev/null) || return 0
+  outputs=$(LC_ALL=C xrandr --query 2>/dev/null) || return 1
   if [[ -z $primary_output ]]; then
     # Discover the panel without assuming an unobserved connector name.
     primary_output=$(awk '$2 == "connected" { print $1; exit }' <<< "$outputs")
@@ -177,9 +177,8 @@ configure_external_monitor_unlocked() {
 
   # A dock emits multiple notifications for one connection change. Mode and
   # property changes must not cause another reset of an already configured
-  # connection. Remember disconnections too, so reconnecting resets once.
+  # connection. Cache disconnections too, so reconnecting resets once.
   [[ $display_state != "$last_display_state" ]] || return 0
-  last_display_state=$display_state
 
   for output in "${disconnected[@]}"; do
     xrandr --output "$output" --off || true
@@ -188,17 +187,17 @@ configure_external_monitor_unlocked() {
   if [[ $display_layout == extend ]]; then
     local previous_output=$primary_output
     if [[ -n $primary_scale_from ]]; then
-      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale-from "$primary_scale_from" --pos 0x0 --primary || return 0
+      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale-from "$primary_scale_from" --pos 0x0 --primary || return 1
     else
-      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || return 0
+      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || return 1
     fi
     for output in "${connected[@]}"; do
-      apply_output_mode "$outputs" "$output" '' '' --scale 1x1 --right-of "$previous_output" || return 0
+      apply_output_mode "$outputs" "$output" '' '' --scale 1x1 --right-of "$previous_output" || return 1
       previous_output=$output
     done
   elif (( ${#connected[@]} )); then
     apply_output_mode "$outputs" "$primary_output" "$mirror_mode" "$mirror_rate" \
-      --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || return 0
+      --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || return 1
     for output in "${connected[@]}"; do
       # A reconnect can retain an active CRTC with a black screen. Reset once
       # for the new connection, never once per queued dock notification.
@@ -207,16 +206,17 @@ configure_external_monitor_unlocked() {
       # Keep enabling the display if an older driver lacks this property.
       xrandr --output "$output" --set "max bpc" 8 || true
       apply_output_mode "$outputs" "$output" "$mirror_mode" "$mirror_rate" \
-        --scale 1x1 --same-as "$primary_output" || true
+        --scale 1x1 --same-as "$primary_output" || return 1
     done
     xset dpms force on || true
   else
     if [[ -n $primary_scale_from ]]; then
-      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale-from "$primary_scale_from" --pos 0x0 --primary || true
+      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale-from "$primary_scale_from" --pos 0x0 --primary || return 1
     else
-      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || true
+      apply_output_mode "$outputs" "$primary_output" '' '' --rotate "$primary_rotation" --scale 1x1 --pos 0x0 --primary || return 1
     fi
   fi
+  last_display_state=$display_state
   [[ -z $display_dpi ]] || xrandr --dpi "$display_dpi" || true
   apply_wallpaper
 }
@@ -234,12 +234,24 @@ configure_external_monitor() {
     chmod 700 "$settings_dir" || return 0
     exec {display_lock_fd}>"$settings_dir/display.lock" || return 0
     if flock -n "$display_lock_fd"; then
-      configure_external_monitor_unlocked || status=$?
+      retry_display_configuration || status=$?
     fi
     exec {display_lock_fd}>&-
     return "$status"
   fi
-  configure_external_monitor_unlocked
+  retry_display_configuration
+}
+
+retry_display_configuration() {
+  local attempt status=0
+  for attempt in 1 2 3; do
+    configure_external_monitor_unlocked && return 0
+    status=$?
+    (( attempt == 3 )) || sleep 0.2
+  done
+  # Keep listening for the next hotplug even with the launcher's errexit.
+  echo "Could not configure displays after three attempts (status $status)." >&2
+  return 0
 }
 
 configure_external_monitor

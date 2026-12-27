@@ -19,6 +19,13 @@ with tempfile.TemporaryDirectory(prefix="blix-hotplug-check-") as temp:
     cat "$TEST_QUERY"
 else
     printf "%s\\n" "$*" >> "$TEST_LOG"
+    if [[ -n ${TEST_FAIL_MATCH:-} && " $* " == *" $TEST_FAIL_MATCH "* ]]; then
+        remaining=$(<"$TEST_FAIL_FILE")
+        if (( remaining > 0 )); then
+            printf '%s\\n' "$((remaining - 1))" > "$TEST_FAIL_FILE"
+            exit 1
+        fi
+    fi
     if [[ -n ${TEST_REJECT_RATE:-} && " $* " == *" --rate $TEST_REJECT_RATE "* ]]; then exit 1; fi
 fi
 ''',
@@ -30,10 +37,11 @@ fi
 
     def run(name, layout, primary, query, expected, *, scale="", rotation="normal",
             dpi="", duplicates=False, unplug=None, reconnect=None, mirror_rate="", reject_rate="",
-            preview_lock=False):
+            preview_lock=False, fail_match="", fail_count=0):
         log = root / "commands.log"
         log.write_text("")
         (root / "query").write_text(query)
+        (root / "fail-count").write_text(str(fail_count))
         env = dict(os.environ, PATH=f"{root}:" + os.environ["PATH"], DISPLAY=":99",
                    XDG_DATA_HOME=str(root), XDG_RUNTIME_DIR=str(root),
                    TEST_LOG=str(log), TEST_QUERY=str(root / "query"),
@@ -41,7 +49,8 @@ fi
                    BLIX_PRIMARY_ROTATION=rotation, BLIX_DISPLAY_DPI=dpi,
                    BLIX_EXTERNAL_OUTPUT="HDMI-1", BLIX_ADDITIONAL_EXTERNAL_OUTPUTS="DP-*",
                    BLIX_PRIMARY_SCALE_FROM=scale, BLIX_WALLPAPER="",
-                   BLIX_MIRROR_RATE=mirror_rate, TEST_REJECT_RATE=reject_rate)
+                   BLIX_MIRROR_RATE=mirror_rate, TEST_REJECT_RATE=reject_rate,
+                   TEST_FAIL_MATCH=fail_match, TEST_FAIL_FILE=str(root / "fail-count"))
         commands = 'source "$1" --once; configure_external_monitor'
         if duplicates:
             commands += "; configure_external_monitor"
@@ -99,6 +108,16 @@ fi
     run("desktop single monitor", "extend", "DP-1", "DP-1 connected\n", [
         "--output DP-1 --auto --rotate normal --scale 1x1 --pos 0x0 --primary",
     ])
+    one_monitor_command = "--output DP-1 --auto --rotate normal --scale 1x1 --pos 0x0 --primary"
+    run("transient modeset failure retries and caches only after success", "extend", "DP-1",
+        "DP-1 connected\n", [one_monitor_command, one_monitor_command],
+        duplicates=True, fail_match="--output DP-1", fail_count=1)
+    run("persistent modeset failure stops after three attempts", "extend", "DP-1",
+        "DP-1 connected\n", [one_monitor_command] * 3,
+        fail_match="--output DP-1", fail_count=5)
+    run("a later event can recover after retry exhaustion", "extend", "DP-1",
+        "DP-1 connected\n", [one_monitor_command] * 4,
+        duplicates=True, fail_match="--output DP-1", fail_count=3)
     run("hotplug waits for a display preview and resumes after its lock is released", "extend", "DP-1",
         "DP-1 connected\n", [
             "--output DP-1 --auto --rotate normal --scale 1x1 --pos 0x0 --primary",

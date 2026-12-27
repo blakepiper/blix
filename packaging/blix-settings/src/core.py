@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import select
-import shutil
 import signal
 import subprocess
 import sys
@@ -440,7 +439,7 @@ def choose_rate(output, mode, wanted=None):
     return wanted if wanted in rates else max(rates, key=float)
 
 
-def default_display(available, display=None):
+def default_display(available, display=None, *, layout=None):
     display = display or {
         "layout": os.environ.get("BLIX_DISPLAY_LAYOUT", "extend"),
         "primaryOutput": os.environ.get("BLIX_PRIMARY_OUTPUT", ""),
@@ -457,7 +456,7 @@ def default_display(available, display=None):
     primary = next((item for item in connected if item["name"] == display.get("primaryOutput")), connected[0])
     connected = [primary] + [item for item in connected if item is not primary]
     patterns = [display.get("externalOutput") or ""] + display.get("additionalExternalOutputs", [])
-    mirrored = display.get("layout") == "mirror" and any(
+    mirrored = (layout or display.get("layout")) == "mirror" and any(
         item != primary and any(fnmatch.fnmatchcase(item["name"], pattern) for pattern in patterns) for item in connected)
     selected = connected if not mirrored else [primary] + [item for item in connected if item != primary and
         any(fnmatch.fnmatchcase(item["name"], pattern) for pattern in patterns)]
@@ -555,6 +554,13 @@ def restore_display(snapshot):
     command("xrandr", *display_args(restored, snapshot=True))
 
 
+def display_state_fingerprint(available):
+    return hashlib.sha256(json.dumps([(item["name"], item["connected"], item["enabled"],
+        item.get("mode"), item.get("rate"), item.get("rotation"), item.get("scale"),
+        item.get("x"), item.get("y"), item.get("primary"), item.get("transform")) for item in available],
+        sort_keys=True).encode()).hexdigest()
+
+
 def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, seconds=15):
     """Separate watchdog: a dead GUI closes stdin and triggers immediate rollback."""
     root = runtime_root()
@@ -594,23 +600,33 @@ def preview_display(request, input_stream=sys.stdin, output_stream=sys.stdout, s
 
 def saved_display(available, saved):
     """Keep per-connector choices; new dock connectors get advertised defaults."""
-    base = default_display(available)
-    by_name = {item["name"]: item for item in saved.get("outputs", [])}
     if saved.get("layout") not in ("mirror", "extend"):
         raise SettingsError("The saved display layout is invalid.")
+    # Seed connector defaults without requiring a common mode before we know
+    # which outputs the saved layout actually enables.
+    base = default_display(available, layout="extend")
     base["layout"] = saved["layout"]
+    by_name = {item["name"]: item for item in saved.get("outputs", [])}
+    actual_by_name = {item["name"]: item for item in available}
+    new = []
     right = 0
     for item in base["outputs"]:
-        actual = next(output for output in available if output["name"] == item["name"])
+        actual = actual_by_name[item["name"]]
         remembered = by_name.get(item["name"])
-        if remembered:
-            item.update({key: remembered[key] for key in ("enabled", "primary", "rotation", "scale", "x", "y")})
-            item["mode"] = preferred_mode(actual, remembered.get("mode"))
-            item["rate"] = choose_rate(actual, item["mode"], remembered.get("rate"))
-        else:
-            item.update(enabled=True, primary=False, x=right, y=0)
+        if not remembered:
+            item.update(enabled=True, primary=False, y=0)
+            if base["layout"] == "mirror":
+                item["scale"] = 1.0
+            new.append(item)
+            continue
+        item.update({key: remembered[key] for key in ("enabled", "primary", "rotation", "scale", "x", "y")})
+        item["mode"] = preferred_mode(actual, remembered.get("mode"))
+        item["rate"] = choose_rate(actual, item["mode"], remembered.get("rate"))
         if item["enabled"]:
             right = max(right, item["x"] + mode_size(item["mode"], item["rotation"], item["scale"])[0])
+    for item in new:
+        item["x"] = right
+        right += mode_size(item["mode"], item["rotation"], item["scale"])[0]
     active = [item for item in base["outputs"] if item["enabled"]]
     if not active:
         base["outputs"][0]["enabled"] = True
@@ -619,13 +635,13 @@ def saved_display(available, saved):
     for item in base["outputs"]:
         item["primary"] = item is primary
     if base["layout"] == "mirror":
-        common = set.intersection(*(set(next(output for output in available if output["name"] == item["name"])["modes"]) for item in active))
+        common = set.intersection(*(set(actual_by_name[item["name"]]["modes"]) for item in active))
         if not common:
             raise SettingsError("The connected displays have no common mirror resolution.")
         mode = primary["mode"] if primary["mode"] in common else max(common, key=lambda name: math.prod(map(int, name.split("x"))))
         for item in active:
-            actual = next(output for output in available if output["name"] == item["name"])
-            item.update(mode=mode, rate=choose_rate(actual, mode, item["rate"]), x=0, y=0, scale=1.0)
+            actual = actual_by_name[item["name"]]
+            item.update(mode=mode, rate=choose_rate(actual, mode, item["rate"]), x=0, y=0)
     return validate_display(base, available)
 
 
@@ -644,10 +660,12 @@ def apply_saved_display():
     available = outputs()
     fingerprint = hashlib.sha256(json.dumps([saved, [(item["name"], item["connected"], item["modes"])
         for item in available], os.environ.get("DISPLAY")], sort_keys=True).encode()).hexdigest()
-    if read_json(root / "display-cache.json").get("fingerprint") == fingerprint:
-        return 0
     plan = saved_display(available, saved)
-    if plan["layout"] == "mirror":
+    cache = read_json(root / "display-cache.json")
+    if (cache.get("fingerprint") == fingerprint
+            and cache.get("state") == display_state_fingerprint(available)):
+        return 0
+    if plan["layout"] == "mirror" and cache.get("fingerprint") != fingerprint:
         # Preserve the existing dock-link recovery policy on a new topology.
         # The fingerprint prevents resetting again for duplicate notifications.
         for item in plan["outputs"]:
@@ -671,7 +689,8 @@ def apply_saved_display():
                 retry.append(args[index])
                 index += 1
         command("xrandr", *retry)
-    atomic_json(root / "display-cache.json", {"fingerprint": fingerprint})
+    atomic_json(root / "display-cache.json", {"fingerprint": fingerprint,
+                                               "state": display_state_fingerprint(outputs())})
     return 0
 
 
@@ -721,34 +740,47 @@ def apply_input_preferences():
         return
     for device in input_devices():
         if device["key"] in saved:
-            set_input(device, saved[device["key"]])
+            with restore_setting(device["key"]):
+                set_input(device, saved[device["key"]])
+
+
+@contextmanager
+def restore_setting(name):
+    """A missing device or unavailable backend must not abort the rest of login."""
+    try:
+        yield
+    except SettingsError as error:
+        print(f"Could not restore {name}: {error}", file=sys.stderr)
 
 
 def apply_session_preferences():
     saved = Preferences().read()
     keyboard = saved.get("keyboard")
-    if keyboard:
-        delay, rate = keyboard.get("delay"), keyboard.get("rate")
-        if not isinstance(delay, int) or not 0 <= delay <= 65535 or not isinstance(rate, int) or not 1 <= rate <= 1000:
-            raise SettingsError("The saved keyboard repeat setting is invalid.")
-        command("xset", "r", "rate", delay, rate)
+    if keyboard is not None:
+        with restore_setting("keyboard repeat"):
+            if not isinstance(keyboard, dict):
+                raise SettingsError("Expected a keyboard settings object.")
+            delay, rate = keyboard.get("delay"), keyboard.get("rate")
+            if type(delay) is not int or not 0 <= delay <= 65535 or type(rate) is not int or not 1 <= rate <= 1000:
+                raise SettingsError("The saved keyboard repeat setting is invalid.")
+            command("xset", "r", "rate", delay, rate)
     if "i3_lock_seconds" in saved:
-        command("xset", "s", lock_delay(False) or "off")
+        with restore_setting("automatic lock"):
+            command("xset", "s", lock_delay(False) or "off")
     blank = saved.get("blank_seconds")
     if blank is not None:
-        if not isinstance(blank, int) or not 0 <= blank <= 86400:
-            raise SettingsError("The saved screen-off timer is invalid.")
-        command("xset", "+dpms")
-        command("xset", "dpms", 0, 0, blank)
-    apply_input_preferences()
+        with restore_setting("screen-off timer"):
+            if type(blank) is not int or not 0 <= blank <= 86400:
+                raise SettingsError("The saved screen-off timer is invalid.")
+            command("xset", "+dpms")
+            command("xset", "dpms", 0, 0, blank)
+    with restore_setting("input devices"):
+        apply_input_preferences()
 
     profile = saved.get("power_mode")
     if profile is not None and defaults().get("capabilities", {}).get("hasPowerProfiles", False):
-        try:
+        with restore_setting("power mode"):
             set_power_profile(profile, persist=False)
-        except SettingsError as error:
-            # A temporarily unavailable power service must not prevent login.
-            print(error, file=sys.stderr)
 
 
 def watch_input():
@@ -813,41 +845,4 @@ def batteries():
             continue
         result.append({"name": path.name, "capacity": read("capacity"), "status": read("status"),
                        "charge_limit": read("charge_control_end_threshold")})
-    return result
-
-
-def system_info():
-    info = {}
-    for line in Path("/etc/os-release").read_text().splitlines():
-        if "=" in line:
-            key, value = line.split("=", 1)
-            info[key] = value.strip('"')
-    memory = re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text())
-    cpu = re.search(r"(?:model name|Hardware)\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())
-    disk = shutil.disk_usage("/")
-    return [("System", info.get("PRETTY_NAME", "NixOS")), ("Device", os.uname().nodename),
-            ("Kernel", os.uname().release), ("Processor", cpu[1] if cpu else os.uname().machine),
-            ("Memory", f"{int(memory[1]) / 1024 ** 2:.1f} GiB" if memory else "Unknown"),
-            ("Storage available", f"{disk.free / 1024 ** 3:.1f} / {disk.total / 1024 ** 3:.1f} GiB"),
-            ("Session", "Hyprland" if hyprland_session() else "i3"), ("Blix Settings", "0.1.0")]
-
-
-def shortcut_reference(path=None):
-    """Read i3 bindings without running their commands."""
-    candidate = Path(path) if path else Path(__file__).with_name("shortcuts.i3")
-    if not candidate.is_file():
-        candidate = Path(__file__).with_name("shortcuts.i3")
-    result = []
-    for line in candidate.read_text().splitlines():
-        match = re.match(r"bindsym (?:--release )?(\S+) (.+)", line)
-        if not match:
-            continue
-        key, action = match.groups()
-        key = key.replace("$mod", "Alt").replace("+", " + ")
-        if action.startswith("exec "):
-            command = action.removeprefix("exec ").removeprefix("--no-startup-id ")
-            name = Path(command.split()[0]).name.strip("@")
-            action = {"maim": "Screenshot", "dmenu_run": "Launcher", "loginctl": "Lock screen",
-                      "settings": "Blix Settings", "clipmenu": "Clipboard history"}.get(name, name.replace("-", " ").title())
-        result.append((key, action))
     return result

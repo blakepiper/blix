@@ -16,6 +16,7 @@ source = Path(sys.argv.pop(1))
 sys.path.insert(0, str(source))
 import core
 import hyprland
+import reference
 from core import SettingsError
 
 
@@ -105,7 +106,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertFalse(core.hyprland_session())
 
     def test_shortcuts_follow_the_active_compositor(self):
-        self.assertIn(("Alt + s", "Blix Settings"), core.shortcut_reference())
+        self.assertIn(("Alt + s", "Blix Settings"), reference.shortcut_reference())
         bindings = [{"key": "S", "modmask": 64, "description": "Open Blix Settings"},
                     {"key": "", "keycode": 19, "modmask": 65, "description": "Move to workspace 10"}]
         with patch.object(hyprland, "hypr_json", return_value=bindings) as query:
@@ -423,6 +424,21 @@ GLib.MainLoop().run()
             self.assertEqual(core.power_state()["power_profiles"], {"available": False})
             backend.assert_not_called()
 
+    def test_login_restores_power_despite_independent_failures(self):
+        prefs = core.Preferences()
+        prefs.update("keyboard", {"rate": 0})
+        prefs.update("i3_lock_seconds", 600)
+        prefs.update("blank_seconds", 120)
+        prefs.update("power_mode", "balanced")
+        with patch.object(core, "apply_input_preferences", side_effect=SettingsError("device removed")), \
+                patch.object(core, "defaults", return_value={"capabilities": {"hasPowerProfiles": True}}), \
+                patch.object(core, "command", side_effect=[SettingsError("lock failed"), "", ""]) as command, \
+                patch.object(core, "set_power_profile") as setter, patch("sys.stderr") as errors:
+            core.apply_session_preferences()
+            command.assert_called_with("xset", "dpms", 0, 0, 120)
+            setter.assert_called_once_with("balanced", persist=False)
+            self.assertIn("device removed", str(errors.write.call_args_list))
+
     def test_saved_power_mode_restores_at_login_only_on_supported_hosts(self):
         core.Preferences().update("power_mode", "power-saver")
         with patch.object(core, "apply_input_preferences"), patch.object(core, "set_power_profile") as setter, \
@@ -454,6 +470,49 @@ GLib.MainLoop().run()
         self.assertEqual(state["dpi"], 120)
         self.assertIsNone(state["brightness"])
         self.assertIn("unavailable", state["brightness_error"])
+
+    def test_saved_extend_layout_does_not_consult_host_mirror_defaults(self):
+        remembered = copy.deepcopy(self.plan)
+        remembered["outputs"][0]["scale"] = 1.25
+        del self.available[0]["modes"]["1920x1080"]
+        with patch.dict(os.environ, BLIX_DISPLAY_LAYOUT="mirror", BLIX_EXTERNAL_OUTPUT="HDMI-2"):
+            with self.assertRaisesRegex(SettingsError, "common resolution"):
+                core.default_display(self.available)
+            plan = core.saved_display(self.available, remembered)
+        self.assertEqual(plan["layout"], "extend")
+        self.assertEqual(plan["outputs"][0]["scale"], 1.25)
+
+    def test_saved_mirror_keeps_per_output_scaling(self):
+        saved = copy.deepcopy(self.plan)
+        saved["layout"] = "mirror"
+        saved["outputs"][1]["enabled"] = True
+        saved["outputs"][1]["scale"] = 1.4
+        plan = core.saved_display(self.available, saved)
+        self.assertEqual([item["scale"] for item in plan["outputs"] if item["enabled"]], [1.0, 1.4])
+
+    def test_live_display_change_reapplies_layout_without_repeating_dock_reset(self):
+        core.Preferences().update("display", {**self.plan, "layout": "mirror"})
+        with patch.object(core, "outputs", return_value=self.available), patch.object(core, "command") as command:
+            core.apply_saved_display()
+            self.assertEqual(command.call_count, 3)
+            command.reset_mock()
+            core.apply_saved_display()
+            command.assert_not_called()
+            self.available[1]["rotation"] = "left"
+            core.apply_saved_display()
+            command.assert_called_once()
+            self.assertNotIn("--off", command.call_args.args)
+            self.assertIn("--rotate", command.call_args.args)
+
+    def test_hyprland_new_display_uses_advertised_preferred_resolution(self):
+        available = hyprland.parse_outputs([{
+            "id": 9, "name": "DP-9", "width": 2560, "height": 1440, "refreshRate": 60,
+            "availableModes": ["2560x1440@60.00Hz", "1920x1080@144.00Hz", "2560x1440@75.00Hz"],
+            "transform": 0, "scale": 1.0, "x": 0, "y": 0,
+        }])
+        plan = hyprland.saved_display(available, {"layout": "extend", "outputs": []})
+        self.assertEqual(plan["outputs"][0]["mode"], "2560x1440")
+        self.assertEqual(plan["outputs"][0]["rate"], "75.00")
 
     def watchdog(self, answer):
         log = self.root / "commands.jsonl"
@@ -580,7 +639,7 @@ class WifiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="blix-shortcut-test-") as directory:
             path = Path(directory) / "config"
             path.write_text("bindsym $mod+Shift+s exec --no-startup-id /bin/maim -s\n")
-            self.assertEqual(core.shortcut_reference(path), [("Alt + Shift + s", "Screenshot")])
+            self.assertEqual(reference.shortcut_reference(path), [("Alt + Shift + s", "Screenshot")])
 
     def test_wifi_profiles_and_security(self):
         from radios import wifi_connection, wifi_security

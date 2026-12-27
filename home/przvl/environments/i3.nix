@@ -28,15 +28,15 @@ let
   };
   session = pkgs.writeShellApplication {
     name = "start-blix-i3";
-    runtimeInputs = with pkgs; [ i3 systemd jq coreutils dmenu ];
+    runtimeInputs = with pkgs; [ i3 systemd dbus jq coreutils dmenu ];
     text = ''
       export XDG_CURRENT_DESKTOP=i3 XDG_SESSION_TYPE=x11 MOZ_USE_XINPUT2=1
       export CM_SELECTIONS=clipboard CM_MAX_CLIPS=100 CM_LAUNCHER=dmenu
       export TERMINAL=${commands.alacritty}
-      session="''${XDG_SESSION_ID:-$(loginctl show-session self -p Id --value)}"
-      export XDG_SESSION_ID="$session"
-      systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_ID XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
-      trap 'systemctl --user stop blix-session.target' EXIT
+      session_units=(blix-session.target)
+      session_variables=(DISPLAY XAUTHORITY XDG_SESSION_ID XDG_CURRENT_DESKTOP XDG_SESSION_TYPE)
+      ${builtins.readFile ./session-cleanup.sh}
+      dbus-update-activation-environment --systemd "''${session_variables[@]}"
       systemctl --user start blix-session.target
       locker=$(systemctl --user show blix-lock.service -p MainPID --value)
       [[ $locker =~ ^[1-9][0-9]*$ ]] || exit 1

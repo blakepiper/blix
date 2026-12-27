@@ -59,5 +59,6 @@ pkgs.runCommand "hyprland-profile-checks" {} ''
   mkdir -p "$XDG_RUNTIME_DIR/hypr/test"
   ${pkgs.lua}/bin/lua ${./hyprland-monitors.lua} ${monitorPolicy}
   ${pkgs.lua}/bin/luac -p ${pkgs.writeText "hyprland.lua" (builtins.unsafeDiscardStringContext config)}
+  ${pkgs.bash}/bin/bash ${./session-cleanup.sh} ${../home/przvl/environments/session-cleanup.sh}
   touch "$out"
 ''
